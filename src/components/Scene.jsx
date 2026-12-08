@@ -330,7 +330,7 @@ const noRaycast = () => {}
 const Item = memo(function Item({ item, selected }) {
   const { proto, error } = usePrototype(item.type)
   const showRoofs = useStore((s) => s.showRoofs)
-  const obj = useMemo(() => (proto ? applyScallop(instantiate(proto, item.color), item.scallop) : null), [proto, item.color, item.scallop])
+  const obj = useMemo(() => (proto ? applyScallop(instantiate(proto, item.color), item.scallop, item.color || '#ffffff') : null), [proto, item.color, item.scallop])
 
   useEffect(() => {
     if (!obj) return

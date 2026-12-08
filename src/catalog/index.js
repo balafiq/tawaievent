@@ -185,12 +185,12 @@ export function instantiate(proto, color) {
 }
 
 /** Ganti langsir (scallop) model dengan pilihan pengguna: { layers, c1, c2 }. */
-export function applyScallop(obj, scallop) {
+export function applyScallop(obj, scallop, base = '#ffffff') {
   if (!scallop) return obj
   const found = []
   obj.traverse((o) => o.userData.valance && found.push(o))
   for (const old of found) {
-    const neu = customValance(old.userData.valance, scallop)
+    const neu = customValance(old.userData.valance, scallop, base)
     neu.position.copy(old.position)
     neu.quaternion.copy(old.quaternion)
     neu.scale.copy(old.scale)
