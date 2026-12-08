@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useStore, GROUNDS } from '../store.js'
 import { getCatalogEntry, usePrototype, defaultTint } from '../catalog/index.js'
 import { SCALLOP_COLORS } from '../catalog/parts.js'
+import { politentBays, politentType, POLITENT_MAX_BAYS } from '../catalog/builtins.js'
 import { useThumbs } from '../catalog/thumbnails.js'
 
 function NumberField({ label, value, onCommit, step = 0.1, min, max, suffix }) {
@@ -118,6 +119,21 @@ function ItemProps({ item }) {
           <small>{entry?.category || 'Tidak diketahui'}</small>
         </div>
       </div>
+      {politentBays(item.type) > 0 && (
+        <div className="field">
+          <span>Bilangan bay</span>
+          <div className="seg bay-seg">
+            {Array.from({ length: POLITENT_MAX_BAYS }, (_, i) => i + 1).map((n) => (
+              <button key={n} type="button" className={politentBays(item.type) === n ? 'on' : ''} onClick={() => updateItem(item.id, { type: politentType(n) })}>
+                {n}
+              </button>
+            ))}
+          </div>
+          <small className="muted">
+            {politentBays(item.type)} bay = {20 * politentBays(item.type)}×40 kaki · {2 * (politentBays(item.type) + 1)} batang tiang
+          </small>
+        </div>
+      )}
       <label className="field">
         <span>Label / nota</span>
         <input type="text" placeholder="cth: Meja VIP 1" value={item.label} onChange={(e) => updateItem(item.id, { label: e.target.value }, { record: false })} />

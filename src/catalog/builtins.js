@@ -46,30 +46,54 @@ function gableRoofGeometry(w, d, rise) {
   return geo
 }
 
-/** Khemah politent (bumbung A / gable) dengan tiang setiap ~3 m. */
-function politent(w = 6, d = 6, H = 2.5, rise = 1.5) {
+/**
+ * Khemah politent: bumbung A (gable) dengan span 40 kaki (paksi z). Setiap bay 20 kaki panjang (paksi x)
+ * dan tiang hanya pada setiap rangka bay: 1 bay = 4 kaki, 2 bay = 6 kaki, 3 bay = 8 kaki, ...
+ */
+function politent(bays = 1, bay = FT20, span = FT40, H = 2.6, rise = 2.2) {
   const g = new THREE.Group()
-  const n = Math.max(1, Math.round(d / 3))
-  const t = 0.08
-  for (let i = 0; i <= n; i++) {
-    const z = -d / 2 + (i * d) / n
-    const zz = Math.max(-d / 2 + t / 2, Math.min(d / 2 - t / 2, z))
-    for (const sx of [-1, 1]) {
-      g.add(box(t, H, t, M.steel(), sx * (w / 2 - t / 2), H / 2, zz))
-      g.add(box(0.22, 0.012, 0.22, M.steel(), sx * (w / 2 - t / 2), 0.006, zz))
+  const L = bays * bay
+  const t = 0.1
+  const poles = []
+  for (let i = 0; i <= bays; i++) {
+    const x0 = -L / 2 + i * bay
+    const x = Math.max(-L / 2 + t / 2, Math.min(L / 2 - t / 2, x0))
+    for (const sz of [-1, 1]) {
+      const z = sz * (span / 2 - t / 2)
+      g.add(box(t, H, t, M.steel(), x, H / 2, z))
+      g.add(box(0.24, 0.012, 0.24, M.steel(), x, 0.006, z))
+      poles.push([x0, sz * (span / 2)])
     }
+    // rangka portal (kasau) pada setiap barisan tiang
     const r = new THREE.Group()
-    r.add(beam([-w / 2, H, zz], [0, H + rise - 0.08, zz], 0.06, M.steel()))
-    r.add(beam([w / 2, H, zz], [0, H + rise - 0.08, zz], 0.06, M.steel()))
+    r.add(beam([x, H - 0.06, -span / 2], [x, H + rise - 0.16, 0], 0.07, M.steel()))
+    r.add(beam([x, H - 0.06, span / 2], [x, H + rise - 0.16, 0], 0.07, M.steel()))
     g.add(markRoof(r))
   }
-  g.add(frameRect(w - t, d - t, H - 0.05))
-  g.add(markRoof(box(0.07, 0.07, d, M.steel(), 0, H + rise - 0.1, 0)))
-  const roof = mesh(gableRoofGeometry(w + 0.06, d + 0.06, rise), M.fabric(), 0, H, 0)
+  g.add(frameRect(L - t, span - t, H - 0.05))
+  g.add(markRoof(box(L, 0.08, 0.08, M.steel(), 0, H + rise - 0.17, 0)))
+  const roof = mesh(gableRoofGeometry(span + 0.06, L + 0.06, rise), M.fabric(), 0, H, 0)
+  roof.rotation.y = Math.PI / 2 // rabung sepanjang bay (paksi x)
   g.add(markRoof(roof))
-  g.add(valance(w + 0.06, d + 0.06, H + 0.01, 0.3))
+  const v = valance(L + 0.06, span + 0.06, H + 0.01, 0.3)
+  v.userData.valance.poles = poles
+  g.add(v)
   return g
 }
+
+export const POLITENT_MAX_BAYS = 8
+/** Jenis katalog politent untuk n bay (1 bay = 'khemah-politent'). */
+export const politentType = (n) => (n === 1 ? 'khemah-politent' : `khemah-politent-${n}bay`)
+/** Bilangan bay bagi jenis politent, atau 0 jika bukan politent. */
+export const politentBays = (type) => (type === 'khemah-politent' || type === 'khemah-politent-12' ? 1 : +(/^khemah-politent-(\d+)bay$/.exec(type || '')?.[1] || 0))
+const politentEntry = (n) => ({
+  id: politentType(n),
+  name: `Khemah Politent ${20 * n}×40 kaki (${n} bay)`,
+  category: 'Khemah',
+  nominal: { w: FT20 * n, d: FT40 },
+  ...(n > 1 ? { hidden: true } : {}),
+  build: () => politent(n)
+})
 
 /** Khemah Arabic: bumbung melengkung cekung dengan puncak & langsir berhias emas; tiang dibiarkan kosong. */
 function arabicTent(w = 6, d = 6, H = 2.5, rise = 2.9) {
@@ -375,10 +399,10 @@ export const BUILTINS = [
   // Saiz standard sewaan khemah di Malaysia (kaki → meter). "nominal" = jejak tiang (tanpa langsir).
   { id: 'khemah-piramid', name: 'Khemah Piramid 20×20 kaki', category: 'Khemah', nominal: { w: FT20, d: FT20 }, build: () => pyramidTent(FT20, FT20) },
   { id: 'khemah-arabic', name: 'Khemah Arabic 20×20 kaki', category: 'Khemah', nominal: { w: FT20, d: FT20 }, build: () => arabicTent(FT20, FT20) },
-  { id: 'khemah-politent', name: 'Khemah Politent 20×40 kaki (1 bay)', category: 'Khemah', nominal: { w: FT20, d: FT40 }, build: () => politent(FT20, FT40, 2.5, 1.6) },
+  ...Array.from({ length: POLITENT_MAX_BAYS }, (_, i) => politentEntry(i + 1)),
   { id: 'khemah-piramid-3', name: 'Kanopi Piramid 10×10 kaki', category: 'Khemah', nominal: { w: FT10, d: FT10 }, build: () => pyramidTent(FT10, FT10, 2.4, 1.2) },
   // Jenis lama (disorok daripada katalog) supaya pelan yang disimpan sebelum ini masih boleh dibuka.
-  { id: 'khemah-politent-12', name: 'Khemah Politent 20×40 kaki (1 bay)', category: 'Khemah', hidden: true, nominal: { w: FT20, d: FT40 }, build: () => politent(FT20, FT40, 2.5, 1.6) },
+  { id: 'khemah-politent-12', name: 'Khemah Politent 20×40 kaki (1 bay)', category: 'Khemah', hidden: true, nominal: { w: FT20, d: FT40 }, build: () => politent(1) },
   { id: 'khemah-arabic-5', name: 'Khemah Arabic 5×5 m', category: 'Khemah', hidden: true, build: () => arabicTent(5, 5, 2.5, 2.5) },
 
   { id: 'kerusi-banquet', name: 'Kerusi Banquet', category: 'Perabot', build: banquetChair },

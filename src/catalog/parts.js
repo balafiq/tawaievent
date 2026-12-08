@@ -261,14 +261,20 @@ export function customValance(p, { layers = 1, c1 = '#ffffff', c2 = '#d4a62a', l
   if (legs) {
     // kain tutup tiang di setiap bucu, dari bawah jalur rata hingga ke tanah
     const yTop = layers ? p.y - bandH + 0.02 : p.y - 0.02
-    const geo = legDrapeGeometry(yTop, 0.1, 0.42)
-    for (const sx of [-1, 1])
-      for (const sz of [-1, 1]) {
-        const m = setup(new THREE.Mesh(geo, fab(c3 || (layers === 2 ? c2 : c1))))
-        m.position.set(sx * (p.w / 2 - 0.05), yTop, sz * (p.d / 2 - 0.05))
-        m.rotation.y = -Math.atan2(sz, sx) // arka menghadap ke luar (pepenjuru bucu)
-        g.add(m)
-      }
+    const corner = legDrapeGeometry(yTop, 0.1, 0.42)
+    const middle = legDrapeGeometry(yTop, 0.1, 0.42, 7, Math.PI * 1.05)
+    const poles = p.poles || [-1, 1].flatMap((sx) => [-1, 1].map((sz) => [(sx * p.w) / 2, (sz * p.d) / 2]))
+    const eps = 0.05
+    for (const [px, pz] of poles) {
+      // arah ke luar: pepenjuru di bucu, tegak lurus sisi untuk tiang tengah
+      const dx = Math.abs(Math.abs(px) - p.w / 2) < eps ? Math.sign(px) : 0
+      const dz = Math.abs(Math.abs(pz) - p.d / 2) < eps ? Math.sign(pz) : 0
+      if (!dx && !dz) continue
+      const m = setup(new THREE.Mesh(dx && dz ? corner : middle, fab(c3 || (layers === 2 ? c2 : c1))))
+      m.position.set(px - dx * 0.05, yTop, pz - dz * 0.05)
+      m.rotation.y = -Math.atan2(dz, dx) // arka menghadap ke luar
+      g.add(m)
+    }
   }
   if (!layers) return g
   // jalur rata di bahagian atas (menutup alang)

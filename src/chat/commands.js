@@ -12,7 +12,14 @@ const MAX_ADD = 500
 
 // ---------------------------------------------------------------- kosa kata
 
+// "khemah politent 3 bay" → jenis politent 3 bay (dikenal pasti sebelum nombor dibaca sebagai bilangan)
+const POLITENT_BAY_ALIASES = Array.from({ length: 8 }, (_, i) => i + 1).map((n) => [
+  n === 1 ? 'khemah-politent' : `khemah-politent-${n}bay`,
+  ['khemah politent', 'khemah polytent', 'khemah poli', 'politent', 'polytent'].flatMap((w) => [`${w} ${n} bay`, `${w} ${n} bays`])
+])
+
 const ALIASES = [
+  ...POLITENT_BAY_ALIASES,
   ['khemah-arabic', ['khemah arabic', 'khemah arab', 'khemah arabian', 'arabic', 'arabian', 'arab']],
   ['khemah-piramid', ['khemah piramid', 'khemah pyramid', 'khemah piramit', 'piramid', 'pyramid', 'piramit']],
   ['khemah-politent', ['khemah politent', 'khemah polytent', 'khemah poli', 'politent', 'polytent', 'poli tent']],
@@ -210,7 +217,7 @@ function matchesType(itemType, entType) {
   if (entType === '*khemah') return isTent(itemType)
   if (entType === '*kerusi') return itemType === 'kerusi-banquet' || itemType === 'kerusi-plastik'
   if (entType === '*meja') return itemType.startsWith('meja') || itemType === 'set-meja-bulat'
-  if (entType === 'khemah-politent') return itemType === 'khemah-politent' || itemType === 'khemah-politent-12'
+  if (entType === 'khemah-politent') return /^khemah-politent/.test(itemType)
   if (entType === 'khemah-arabic') return itemType === 'khemah-arabic' || itemType === 'khemah-arabic-5'
   return itemType === entType
 }
@@ -488,6 +495,7 @@ function help() {
       '• putar khemah politent 90 · warna khemah arabic merah',
       '• langsir khemah arabic 2 lapis putih emas · buang langsir khemah piramid',
       '• balut kaki khemah arabic ungu · buang kain tiang khemah arabic',
+      '• letak khemah politent 3 bay · khemah politent 2 bay (bay = 20 kaki, sentiasa 40 kaki lebar)',
       '• padam semua kerusi · padam kerusi bawah khemah arabic',
       '• saiz tapak 60 x 40 (atau 200 x 120 kaki)',
       '• berapa kerusi · tunjuk 2D · sembunyi bumbung · buat asal'
@@ -764,6 +772,21 @@ function doScallop(p) {
   return { ok: true, text: `✓ Langsir ${targets.length} ${targets.length > 1 ? 'khemah' : nameOf(targets[0].type)} ${desc}.` }
 }
 
+/** Tukar bilangan bay politent sedia ada: "tukar khemah politent jadi 3 bay". */
+function doBays(p) {
+  const st = useStore.getState()
+  const n = +/\b(\d+) bays?\b/.exec(p.s)[1]
+  if (n < 1 || n > 8) return { ok: false, text: 'Bilangan bay mesti antara 1 dan 8.' }
+  const sel = st.plan.items.find((i) => i.id === st.selectedId && /^khemah-politent/.test(i.type))
+  const targets = sel ? [sel] : st.plan.items.filter((i) => /^khemah-politent/.test(i.type))
+  if (!targets.length) return { ok: false, text: 'Tiada khemah politent dalam pelan. Cuba "letak khemah politent ' + n + ' bay".' }
+  const type = n === 1 ? 'khemah-politent' : `khemah-politent-${n}bay`
+  const update = {}
+  for (const t of targets) update[t.id] = { type }
+  st.applyBatch({ update })
+  return { ok: true, text: `✓ ${targets.length} khemah politent kini ${n} bay (${20 * n}×40 kaki, ${2 * (n + 1)} batang tiang).` }
+}
+
 /** Jalankan satu arahan. Mengembalikan { ok, text }. */
 export async function runCommand(raw) {
   const text = (raw || '').trim()
@@ -841,6 +864,7 @@ export async function runCommand(raw) {
   if (has(/\b(putar|pusing|rotate|pusingkan|putarkan)\b/)) return doRotate(p)
   if (has(/\b(warna|cat|colour|color)\b/) && !has(/\b(letak|tambah|masukkan|susun|pasang)\b/)) return doColor(p)
   if (has(/\b(alih|pindah|pindahkan|alihkan|gerak|gerakkan|move)\b/)) return doMove(p)
+  if (has(/\b\d+ bays?\b/) && has(/\b(tukar|jadikan|jadi|ubah|tukarkan|set|tetapkan|kepada)\b/)) return doBays(p)
   if (ents.length) return doAdd(p)
   return {
     ok: false,
