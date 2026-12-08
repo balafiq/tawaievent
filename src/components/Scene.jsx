@@ -466,6 +466,7 @@ function Lights() {
 
 export default function Scene() {
   const view = useStore((s) => s.view)
+  const recording = useVideo((s) => s.phase === 'recording')
   const wrap = useRef()
 
   const onDragOver = (e) => {
@@ -502,6 +503,11 @@ export default function Scene() {
         <Items />
         <VideoDirector />
       </Canvas>
+      {!recording && (
+        <button className="stage-fab" onClick={() => useStore.getState().openDialog('video')} title="Rakam video pusingan 3D pelan">
+          🎥 Video
+        </button>
+      )}
     </div>
   )
 }
