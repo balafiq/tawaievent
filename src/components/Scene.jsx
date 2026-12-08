@@ -1,0 +1,408 @@
+// Kanvas 3D / pelan 2D: tanah tapak, barang-barang, seret & lepas, putaran.
+import * as THREE from 'three'
+import { memo, useEffect, useMemo, useRef } from 'react'
+import { Canvas, useThree } from '@react-three/fiber'
+import { OrbitControls, PerspectiveCamera, OrthographicCamera, Sky, Grid, Html, Line } from '@react-three/drei'
+import { useStore } from '../store.js'
+import { usePrototype, instantiate, getCatalogEntry } from '../catalog/index.js'
+
+const D2R = Math.PI / 180
+export const sceneApi = { camera: null, gl: null, controls: null, scene: null, items: null }
+
+const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+const raycaster = new THREE.Raycaster()
+
+/** Titik pada tanah (y=0) di bawah koordinat skrin. */
+export function groundPoint(clientX, clientY) {
+  const { camera, gl } = sceneApi
+  if (!camera || !gl) return null
+  const r = gl.domElement.getBoundingClientRect()
+  const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1)
+  raycaster.setFromCamera(ndc, camera)
+  const p = new THREE.Vector3()
+  return raycaster.ray.intersectPlane(plane, p) ? p : null
+}
+
+const snapTo = (v, step) => Math.round(v / step) * step
+
+/** Tambah barang di tengah paparan semasa (untuk klik/butang, bukan seret). */
+export function addAtViewCenter(type) {
+  const st = useStore.getState()
+  let x = 0
+  let z = 0
+  if (sceneApi.gl) {
+    const r = sceneApi.gl.domElement.getBoundingClientRect()
+    const p = groundPoint(r.left + r.width / 2, r.top + r.height / 2)
+    if (p) {
+      x = snapTo(p.x, st.snapStep)
+      z = snapTo(p.z, st.snapStep)
+    }
+  }
+  // elak bertindih tepat dengan barang lain di titik yang sama
+  while (st.plan.items.some((i) => Math.abs(i.x - x) < 0.01 && Math.abs(i.z - z) < 0.01)) x += 1
+  return st.addItem(type, x, z)
+}
+
+// ---------- seret (alih / putar) ----------
+let drag = null
+
+function beginDrag(e, mode, item) {
+  const ev = e.nativeEvent
+  const p = groundPoint(ev.clientX, ev.clientY)
+  if (!p) return
+  drag = {
+    mode,
+    id: item.id,
+    offX: item.x - p.x,
+    offZ: item.z - p.z,
+    startRot: item.rot,
+    startAngle: Math.atan2(p.x - item.x, p.z - item.z),
+    cx: item.x,
+    cz: item.z,
+    sx: ev.clientX,
+    sy: ev.clientY,
+    moved: false
+  }
+  if (sceneApi.controls) sceneApi.controls.enabled = false
+  window.addEventListener('pointermove', onDragMove)
+  window.addEventListener('pointerup', onDragEnd, { once: true })
+  window.addEventListener('pointercancel', onDragEnd, { once: true })
+}
+
+function onDragMove(ev) {
+  if (!drag) return
+  if (!drag.moved) {
+    if (Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 4) return
+    drag.moved = true
+    useStore.getState().record()
+    useStore.getState().setDragging(true)
+  }
+  const p = groundPoint(ev.clientX, ev.clientY)
+  if (!p) return
+  const { snap, snapStep, updateItem } = useStore.getState()
+  if (drag.mode === 'move') {
+    let x = p.x + drag.offX
+    let z = p.z + drag.offZ
+    if (snap && !ev.altKey) {
+      x = snapTo(x, snapStep / 2)
+      z = snapTo(z, snapStep / 2)
+    }
+    updateItem(drag.id, { x: +x.toFixed(3), z: +z.toFixed(3) }, { record: false })
+  } else {
+    const a = Math.atan2(p.x - drag.cx, p.z - drag.cz)
+    let rot = drag.startRot + (a - drag.startAngle) / D2R
+    if (snap && !ev.altKey) rot = snapTo(rot, 15)
+    rot = ((rot % 360) + 360) % 360
+    updateItem(drag.id, { rot: +rot.toFixed(1) }, { record: false })
+  }
+}
+
+function onDragEnd() {
+  window.removeEventListener('pointermove', onDragMove)
+  window.removeEventListener('pointerup', onDragEnd)
+  window.removeEventListener('pointercancel', onDragEnd)
+  if (sceneApi.controls) sceneApi.controls.enabled = true
+  if (drag?.moved) useStore.getState().setDragging(false)
+  drag = null
+}
+
+// ---------- tekstur tanah ----------
+const GROUND_STYLE = {
+  rumput: { base: '#5d9b3a', vary: 26, outer: '#4f8a33' },
+  simen: { base: '#b9b6ae', vary: 14, outer: '#8fa078' },
+  tar: { base: '#45484d', vary: 10, outer: '#8fa078' },
+  jubin: { base: '#e7e1d6', vary: 6, outer: '#b9b6ae', tiles: 0.6 },
+  karpet: { base: '#7c2433', vary: 8, outer: '#b9b6ae' }
+}
+
+function makeGroundTexture(kind) {
+  const st = GROUND_STYLE[kind] || GROUND_STYLE.rumput
+  const c = document.createElement('canvas')
+  c.width = c.height = 256
+  const ctx = c.getContext('2d')
+  ctx.fillStyle = st.base
+  ctx.fillRect(0, 0, 256, 256)
+  const base = new THREE.Color(st.base)
+  for (let i = 0; i < 9000; i++) {
+    const d = (Math.random() - 0.5) * st.vary
+    const col = base.clone().offsetHSL(0, 0, d / 255)
+    ctx.fillStyle = '#' + col.getHexString()
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, kind === 'rumput' ? 1 : 2, kind === 'rumput' ? 3 : 2)
+  }
+  if (st.tiles) {
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)'
+    ctx.lineWidth = 2
+    for (let i = 0; i <= 4; i++) {
+      ctx.beginPath(); ctx.moveTo(i * 64, 0); ctx.lineTo(i * 64, 256); ctx.stroke()
+      ctx.beginPath(); ctx.moveTo(0, i * 64); ctx.lineTo(256, i * 64); ctx.stroke()
+    }
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 8
+  return tex
+}
+
+function Ground() {
+  const venue = useStore((s) => s.plan.venue)
+  const view = useStore((s) => s.view)
+  const { width: W, depth: D, ground } = venue
+  const tex = useMemo(() => makeGroundTexture(ground), [ground])
+  const tileSize = ground === 'jubin' ? 2.4 : 4
+  tex.repeat.set(W / tileSize, D / tileSize)
+  const outer = (GROUND_STYLE[ground] || GROUND_STYLE.rumput).outer
+  const border = useMemo(
+    () => [[-W / 2, 0.02, -D / 2], [W / 2, 0.02, -D / 2], [W / 2, 0.02, D / 2], [-W / 2, 0.02, D / 2], [-W / 2, 0.02, -D / 2]],
+    [W, D]
+  )
+  return (
+    <group>
+      <mesh rotation-x={-Math.PI / 2} position-y={-0.02} receiveShadow>
+        <planeGeometry args={[W * 4 + 200, D * 4 + 200]} />
+        <meshStandardMaterial color={outer} roughness={1} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} receiveShadow>
+        <planeGeometry args={[W, D]} />
+        <meshStandardMaterial map={tex} roughness={0.95} />
+      </mesh>
+      <Grid
+        args={[W, D]}
+        position={[0, 0.01, 0]}
+        cellSize={1}
+        sectionSize={5}
+        cellThickness={0.6}
+        sectionThickness={1.1}
+        cellColor={view === '2d' ? '#ffffff' : '#e8f0e0'}
+        sectionColor={view === '2d' ? '#ffffff' : '#f4f7f0'}
+        fadeDistance={view === '2d' ? 10000 : Math.max(W, D) * 2.2}
+        fadeStrength={view === '2d' ? 0 : 1}
+        followCamera={false}
+        infiniteGrid={false}
+      />
+      <Line points={border} color="#0f766e" lineWidth={3} />
+      <Html position={[0, 0.05, D / 2 + 1.2]} center zIndexRange={[20, 0]} className="venue-label">
+        ▲ HADAPAN · {W} m
+      </Html>
+      <Html position={[W / 2 + 1.4, 0.05, 0]} center zIndexRange={[20, 0]} className="venue-label">
+        {D} m
+      </Html>
+    </group>
+  )
+}
+
+// ---------- barang ----------
+function Selection({ w, d, h, item }) {
+  const name = getCatalogEntry(item.type)?.name || item.type
+  const pts = useMemo(() => {
+    const x = w / 2 + 0.08
+    const z = d / 2 + 0.08
+    return [[-x, 0.03, -z], [x, 0.03, -z], [x, 0.03, z], [-x, 0.03, z], [-x, 0.03, -z]]
+  }, [w, d])
+  const ringR = Math.max(w, d) / 2 + 0.45
+  const startRotate = (e) => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    beginDrag(e, 'rotate', useStore.getState().plan.items.find((i) => i.id === item.id))
+  }
+  return (
+    <group>
+      <Line points={pts} color="#f59e0b" lineWidth={2.5} dashed dashSize={0.3} gapSize={0.15} />
+      <mesh
+        rotation-x={-Math.PI / 2}
+        position-y={0.04}
+        onPointerDown={startRotate}
+        onPointerOver={() => (document.body.style.cursor = 'grab')}
+        onPointerOut={() => (document.body.style.cursor = '')}
+      >
+        <ringGeometry args={[ringR - 0.06, ringR + 0.06, 64]} />
+        <meshBasicMaterial color="#f59e0b" transparent opacity={0.85} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, 0.05, ringR]} onPointerDown={startRotate}>
+        <sphereGeometry args={[0.18, 16, 12]} />
+        <meshBasicMaterial color="#f59e0b" />
+      </mesh>
+      <Html position={[0, h + 0.4, 0]} center zIndexRange={[30, 0]} className="item-label" style={{ pointerEvents: 'none' }}>
+        <b>{item.label || name}</b>
+        <span>
+          {w.toFixed(2)} × {d.toFixed(2)} m · {Math.round(item.rot)}°
+        </span>
+      </Html>
+    </group>
+  )
+}
+
+const noRaycast = () => {}
+
+const Item = memo(function Item({ item, selected }) {
+  const { proto, error } = usePrototype(item.type)
+  const showRoofs = useStore((s) => s.showRoofs)
+  const obj = useMemo(() => (proto ? instantiate(proto, item.color) : null), [proto, item.color])
+
+  useEffect(() => {
+    if (!obj) return
+    obj.traverse((o) => {
+      if (o.isMesh && o.userData.roof) {
+        o.visible = showRoofs
+        o.raycast = showRoofs ? THREE.Mesh.prototype.raycast : noRaycast
+      }
+    })
+  }, [obj, showRoofs])
+
+  const onDown = (e) => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    useStore.getState().select(item.id)
+    beginDrag(e, 'move', item)
+  }
+  const size = proto?.size || { w: 1, h: 1, d: 1 }
+  return (
+    <group position={[item.x, 0, item.z]} rotation-y={item.rot * D2R}>
+      <group
+        scale={[item.sx, item.sy, item.sz]}
+        onPointerDown={onDown}
+        onPointerOver={(e) => {
+          e.stopPropagation()
+          document.body.style.cursor = 'move'
+        }}
+        onPointerOut={() => (document.body.style.cursor = '')}
+      >
+        {obj ? (
+          <primitive object={obj} />
+        ) : (
+          <mesh position-y={0.5}>
+            <boxGeometry />
+            <meshStandardMaterial color={error ? '#e53935' : '#9aa5b1'} wireframe={!error} />
+          </mesh>
+        )}
+      </group>
+      {selected && <Selection w={size.w * item.sx} d={size.d * item.sz} h={size.h * item.sy} item={item} />}
+    </group>
+  )
+})
+
+function Items() {
+  const items = useStore((s) => s.plan.items)
+  const selectedId = useStore((s) => s.selectedId)
+  const ref = useRef()
+  useEffect(() => {
+    sceneApi.items = ref.current
+  })
+  return (
+    <group ref={ref}>
+      {items.map((it) => (
+        <Item key={it.id} item={it} selected={it.id === selectedId} />
+      ))}
+    </group>
+  )
+}
+
+// ---------- kamera & cahaya ----------
+function Bridge() {
+  const { camera, gl, controls, scene } = useThree()
+  useEffect(() => {
+    Object.assign(sceneApi, { camera, gl, controls, scene })
+  })
+  return null
+}
+
+function CameraRig() {
+  const view = useStore((s) => s.view)
+  const nonce = useStore((s) => s.cameraNonce)
+  const { width: W, depth: D } = useStore((s) => s.plan.venue)
+  const size = useThree((s) => s.size)
+  const key = `${view}-${nonce}`
+  if (view === '2d') {
+    const zoom = Math.min(size.width / (W + 8), size.height / (D + 8))
+    return (
+      <>
+        <OrthographicCamera key={key} makeDefault position={[0, 300, 0.001]} zoom={zoom} near={0.1} far={1000} />
+        <OrbitControls
+          key={'c' + key}
+          makeDefault
+          enableRotate={false}
+          screenSpacePanning
+          mouseButtons={{ LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }}
+          touches={{ ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN }}
+          minZoom={1}
+          maxZoom={400}
+        />
+      </>
+    )
+  }
+  const r = Math.max(W, D)
+  return (
+    <>
+      <PerspectiveCamera key={key} makeDefault position={[r * 0.55, r * 0.55, r * 0.85 + 6]} fov={45} near={0.1} far={5000} />
+      <OrbitControls key={'c' + key} makeDefault target={[0, 0, 0]} maxPolarAngle={Math.PI / 2.05} minDistance={2} maxDistance={r * 5 + 50} enableDamping dampingFactor={0.12} />
+    </>
+  )
+}
+
+function Lights() {
+  const { width: W, depth: D } = useStore((s) => s.plan.venue)
+  const view = useStore((s) => s.view)
+  const ext = Math.max(W, D) / 2 + 15
+  // Dalam pelan 2D matahari hampir tegak supaya bayang pendek dan pelan jelas.
+  const sun = view === '2d' ? [ext * 0.15, ext * 2, ext * 0.25] : [ext * 0.6, ext * 1.4, ext * 0.8]
+  return (
+    <>
+      <hemisphereLight args={['#ffffff', '#7d8f6a', 1.3]} />
+      <directionalLight
+        castShadow
+        position={sun}
+        intensity={2.4}
+        shadow-mapSize={[4096, 4096]}
+        shadow-camera-left={-ext}
+        shadow-camera-right={ext}
+        shadow-camera-top={ext}
+        shadow-camera-bottom={-ext}
+        shadow-camera-near={1}
+        shadow-camera-far={ext * 5}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.03}
+      />
+    </>
+  )
+}
+
+export default function Scene() {
+  const view = useStore((s) => s.view)
+  const wrap = useRef()
+
+  const onDragOver = (e) => {
+    if (e.dataTransfer.types.includes('application/x-tawai-type')) {
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'copy'
+    }
+  }
+  const onDrop = (e) => {
+    const type = e.dataTransfer.getData('application/x-tawai-type')
+    if (!type) return
+    e.preventDefault()
+    const p = groundPoint(e.clientX, e.clientY)
+    if (!p) return
+    const { snap, snapStep, addItem } = useStore.getState()
+    const x = snap ? snapTo(p.x, snapStep) : p.x
+    const z = snap ? snapTo(p.z, snapStep) : p.z
+    addItem(type, +x.toFixed(3), +z.toFixed(3))
+  }
+
+  return (
+    <div className="scene" ref={wrap} onDragOver={onDragOver} onDrop={onDrop} onContextMenu={(e) => e.preventDefault()}>
+      <Canvas
+        shadows
+        dpr={[1, 2]}
+        gl={{ preserveDrawingBuffer: true, antialias: true }}
+        onPointerMissed={(e) => e.button === 0 && useStore.getState().select(null)}
+      >
+        <Bridge />
+        <CameraRig />
+        <Lights />
+        {view === '3d' ? <Sky sunPosition={[80, 60, 50]} turbidity={4} rayleigh={0.8} mieCoefficient={0.004} /> : <color attach="background" args={['#dfe7e2']} />}
+        <Ground />
+        <Items />
+      </Canvas>
+    </div>
+  )
+}

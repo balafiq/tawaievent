@@ -1,0 +1,114 @@
+# TawaiEvent 🎪
+
+Aplikasi web untuk **event organizer** merancang susun atur majlis secara **2D & 3D**.
+Pengguna hanya perlu **seret (drag)** barang — khemah, kerusi, meja, pentas, pintu gerbang dan lain-lain —
+ke atas pelan tapak, kemudian susun, putar dan ubah saiz.
+
+## Ciri utama
+
+- **Katalog 26 barang 3D terbina** (dimodelkan secara prosedur, tanpa fail luar):
+  - Khemah: **Piramid** 6×6 & kanopi 3×3, **Politent** 6×6 & 6×12, **Arabic** 6×6 & 5×5 (semua dengan langsir berkelok/scallop)
+  - Perabot: kerusi banquet, kerusi plastik, sofa VIP, meja bulat, set meja bulat + 10 kerusi, meja panjang, meja buffet
+  - Pentas & hiasan: pentas 8×4 m dengan tangga, pelamin, **pintu gerbang** "Selamat Datang", backdrop, karpet merah, pasu pokok, rostrum
+  - Teknikal & kemudahan: speaker, skrin LED, kipas misting, genset, tandas mudah alih, tiang Q
+- **Seret & lepas** dari katalog ke pelan; seret barang untuk alih, seret gelang oren untuk putar
+- **Pelan 2D** (pandangan atas, berskala meter) dan **paparan 3D** bebas
+- Sembunyi bumbung khemah (`B`) untuk susun kerusi/meja di bawahnya
+- Ubah saiz sebenar (meter), warna fabrik, label/nota
+- **Susun berulang (grid)** — cth. 10 baris × 20 kerusi dengan satu klik
+- Buat asal / buat semula, snap grid 0.5 m & putaran 15°
+- **Senarai barang & anggaran kos** (RM/unit) → eksport CSV untuk sebut harga
+- Simpan/buka pelan (`.tawai.json`), autosimpan dalam pelayar, eksport **PNG** & **GLB**
+- **Muat naik model 3D sendiri** (GLB, GLTF, OBJ, STL, JSON spec) ke *Koleksi Saya* untuk digunakan dalam semua pelan akan datang, dengan pengesanan unit (m/cm/mm/inci/kaki)
+- **Jana model 3D dengan Codex CLI** — tulis penerangan (cth. *"Khemah kanopi 3×3 warna merah putih"*), pelayan menjalankan `codex exec` yang menghasilkan model 3D dan menyimpannya ke koleksi
+
+## Mula
+
+Keperluan: Node.js 20+.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Buka http://localhost:5173 (API berjalan di port 8787).
+
+Mod produksi (satu pelayan menghidangkan app + API di http://localhost:8787):
+
+```bash
+npm run preview
+```
+
+## Sambungan Codex CLI
+
+1. Pasang Codex CLI:
+
+   ```bash
+   npm i -g @openai/codex
+   ```
+
+2. Log masuk (akaun ChatGPT) atau tetapkan `OPENAI_API_KEY`:
+
+   ```bash
+   codex login
+   ```
+
+3. Jalankan semula `npm run dev`. Dialog **✨ Jana 3D dengan Codex** akan menunjukkan versi Codex yang dikesan.
+
+### Cara ia berfungsi
+
+1. Pelayan mencipta folder kerja terasing `data/jobs/<id>/` berisi `SCHEMA.md` (format model) dan `TASK.md`.
+2. Ia menjalankan:
+   `codex exec --skip-git-repo-check --sandbox workspace-write --output-last-message … "<arahan>"`
+   Codex hanya boleh menulis dalam folder itu.
+3. Codex menulis `model.json` — model 3D yang dibina daripada bentuk asas (box, cylinder, cone, sphere, torus, pyramid, plane, lathe, capsule) dalam unit meter.
+4. Pelayan mengesahkan & membersihkan JSON (`shared/spec.js`), menyimpannya ke `data/models/`, dan menambahnya ke *Koleksi Saya*.
+5. App memaparkan model itu dalam 3D; ia boleh diseret ke mana-mana pelan.
+
+Anda juga boleh menjana `model.json` di luar app (contohnya terus dengan Codex) dan memuat naiknya melalui **Muat Naik Model 3D**.
+
+### Pemboleh ubah persekitaran
+
+| Pemboleh ubah | Lalai | Keterangan |
+| --- | --- | --- |
+| `PORT` | `8787` | Port pelayan API |
+| `HOST` | `127.0.0.1` | Alamat dengar (guna `0.0.0.0` untuk rangkaian) |
+| `DATA_DIR` | `./data` | Lokasi koleksi model & `library.json` |
+| `MAX_UPLOAD_MB` | `80` | Had saiz fail muat naik |
+| `CODEX_BIN` | `codex` | Laluan binari Codex CLI |
+| `CODEX_MODEL` | – | Model untuk Codex (`--model`) |
+| `CODEX_EXTRA_ARGS` | – | Argumen tambahan untuk `codex exec` |
+| `CODEX_TIMEOUT_MS` | `600000` | Had masa setiap penjanaan |
+| `CODEX_MAX_JOBS` | `2` | Bilangan penjanaan serentak |
+| `CODEX_KEEP_JOBS` | – | `1` = simpan folder kerja selepas siap (untuk nyahpepijat) |
+| `CODEX_MOCK` | – | `1` = mod demo tanpa Codex (model contoh ringkas, bukan AI) |
+
+## Pintasan papan kekunci
+
+| Kekunci | Tindakan |
+| --- | --- |
+| `V` | Tukar 2D / 3D |
+| `B` | Tunjuk / sembunyi bumbung khemah |
+| `R` / `Shift+R` | Putar barang dipilih ±15° |
+| Anak panah (`Shift` = 1 m) | Alih barang 0.1 m |
+| `Ctrl+D` | Salin barang |
+| `Delete` | Padam barang |
+| `Ctrl+Z` / `Ctrl+Y` | Buat asal / buat semula |
+| `Alt` semasa seret | Tanpa snap |
+
+## Struktur projek
+
+```
+server/            Pelayan Express: koleksi model + integrasi Codex CLI
+  index.js         Laluan API (/api/library, /api/codex/…)
+  codex.js         Menjalankan `codex exec` & memantau tugasan
+  library.js       Penyimpanan data/library.json & fail model
+shared/spec.js     Format model JSON (pengesahan + dokumentasi untuk Codex)
+src/
+  catalog/         Model 3D terbina, pemuat GLB/OBJ/STL/spec, thumbnail
+  components/      Toolbar, katalog (Sidebar), Scene 3D, Inspector, dialog
+  store.js         Keadaan pelan (zustand), sejarah buat asal
+```
