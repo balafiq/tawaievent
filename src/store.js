@@ -117,6 +117,20 @@ export const useStore = create((set, get) => ({
     if (record) get().record()
     set((s) => ({ plan: { ...s.plan, items: s.plan.items.map((it) => (it.id === id ? { ...it, ...patch } : it)) } }))
   },
+  /** Tambah/padam/kemas kini banyak barang sekali gus — satu langkah buat asal (untuk arahan chat). */
+  applyBatch({ add = [], remove = [], update = {} }, { select } = {}) {
+    get().record()
+    const rm = new Set(remove)
+    const added = add.map((a) => ({ id: uid(), rot: 0, sx: 1, sy: 1, sz: 1, color: null, label: '', ...a }))
+    set((s) => ({
+      plan: {
+        ...s.plan,
+        items: [...s.plan.items.filter((it) => !rm.has(it.id)).map((it) => (update[it.id] ? { ...it, ...update[it.id] } : it)), ...added]
+      },
+      selectedId: select !== undefined ? select : rm.has(s.selectedId) ? null : s.selectedId
+    }))
+    return added
+  },
   removeItem(id) {
     if (!id) return
     get().record()

@@ -57,7 +57,7 @@ export default function Sidebar() {
   const match = (name, cat) => !q || `${name} ${cat}`.toLowerCase().includes(q.toLowerCase())
 
   const groups = useMemo(() => {
-    const g = CATEGORIES.map((c) => ({ cat: c, items: BUILTINS.filter((b) => b.category === c && match(b.name, c)).map((b) => ({ type: b.id, name: b.name })) }))
+    const g = CATEGORIES.map((c) => ({ cat: c, items: BUILTINS.filter((b) => !b.hidden && b.category === c && match(b.name, c)).map((b) => ({ type: b.id, name: b.name })) }))
     return g
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q])

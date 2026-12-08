@@ -9,6 +9,7 @@ import Inspector from './components/Inspector.jsx'
 import UploadDialog from './components/UploadDialog.jsx'
 import GenerateDialog from './components/GenerateDialog.jsx'
 import VenueDialog from './components/VenueDialog.jsx'
+import ChatPanel, { useChat } from './components/ChatPanel.jsx'
 
 function useShortcuts() {
   useEffect(() => {
@@ -32,6 +33,9 @@ function useShortcuts() {
         if (e.key === 'Escape') s.openDialog(null)
       } else if (e.key === 'Escape') {
         s.select(null)
+      } else if (e.key === '/' && !mod) {
+        e.preventDefault()
+        useChat.setState({ open: true })
       } else if (key === 'b' && !mod) {
         s.toggleRoofs()
       } else if (key === 'v' && !mod) {
@@ -106,8 +110,26 @@ function SelectionBar({ onMore }) {
   )
 }
 
+function DesktopStage() {
+  const open = useChat((s) => s.open)
+  return (
+    <div className="stage">
+      <Scene />
+      {open ? (
+        <div className="chat-float">
+          <ChatPanel onClose={() => useChat.setState({ open: false })} />
+        </div>
+      ) : (
+        <button className="chat-fab" onClick={() => useChat.setState({ open: true })} title="Buka chat arahan (/)">
+          💬 Arahan
+        </button>
+      )}
+    </div>
+  )
+}
+
 function MobileLayout() {
-  const [tab, setTab] = useState('katalog') // 'katalog' | 'sifat' | null (tertutup)
+  const [tab, setTab] = useState('katalog') // 'katalog' | 'sifat' | 'arahan' | null (tertutup)
   const toggle = (t) => setTab((cur) => (cur === t ? null : t))
   return (
     <div className="m-main">
@@ -121,13 +143,16 @@ function MobileLayout() {
             ＋ Barang
           </button>
           <button className={tab === 'sifat' ? 'on' : ''} onClick={() => toggle('sifat')}>
-            ⚙ Sifat & Senarai
+            ⚙ Sifat
+          </button>
+          <button className={tab === 'arahan' ? 'on' : ''} onClick={() => toggle('arahan')}>
+            💬 Arahan
           </button>
           <button className="m-collapse" onClick={() => setTab(null)} aria-label="Tutup panel">
             {tab ? '▾' : '▴'}
           </button>
         </div>
-        {tab && <div className="m-body">{tab === 'katalog' ? <Sidebar /> : <Inspector />}</div>}
+        {tab && <div className="m-body">{tab === 'katalog' ? <Sidebar /> : tab === 'arahan' ? <ChatPanel compact /> : <Inspector />}</div>}
       </div>
     </div>
   )
@@ -148,7 +173,7 @@ export default function App() {
       ) : (
         <div className="main">
           <Sidebar />
-          <Scene />
+          <DesktopStage />
           <Inspector />
         </div>
       )}

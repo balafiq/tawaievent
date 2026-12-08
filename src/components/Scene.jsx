@@ -290,7 +290,7 @@ function Selection({ w, d, h, item }) {
       <Html position={[0, h + 0.4, 0]} center zIndexRange={[30, 0]} className="item-label" style={{ pointerEvents: 'none' }}>
         <b>{item.label || name}</b>
         <span>
-          {w.toFixed(2)} × {d.toFixed(2)} m · {Math.round(item.rot)}°
+          {w.toFixed(2)} × {d.toFixed(2)} m ({Math.round(w / 0.3048)}×{Math.round(d / 0.3048)} kaki) · {Math.round(item.rot)}°
         </span>
       </Html>
     </group>

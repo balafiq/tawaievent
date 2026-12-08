@@ -166,7 +166,7 @@ function VenuePanel() {
       </label>
       <div className="stats">
         <div>
-          <b>{(venue.width * venue.depth).toLocaleString('ms-MY')}</b>
+          <b>{Math.round(venue.width * venue.depth).toLocaleString('ms-MY')}</b>
           <span>m² keluasan</span>
         </div>
         <div>

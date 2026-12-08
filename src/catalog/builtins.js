@@ -5,6 +5,11 @@ import { M, mat, box, cyl, sphere, pyramid, valance, frameRect, beam, textTextur
 
 export const CATEGORIES = ['Khemah', 'Perabot', 'Pentas & Hiasan', 'Teknikal', 'Kemudahan']
 
+export const FT = 0.3048
+const FT10 = 10 * FT
+const FT20 = 20 * FT
+const FT40 = 40 * FT
+
 // ---------- Khemah ----------
 
 function cornerPoles(g, w, d, H, t = 0.08) {
@@ -376,12 +381,14 @@ function stanchions() {
 // ---------- Senarai katalog ----------
 
 export const BUILTINS = [
-  { id: 'khemah-piramid', name: 'Khemah Piramid 6×6', category: 'Khemah', build: () => pyramidTent(6, 6) },
-  { id: 'khemah-piramid-3', name: 'Kanopi Piramid 3×3', category: 'Khemah', build: () => pyramidTent(3, 3, 2.4, 1.2) },
-  { id: 'khemah-politent', name: 'Khemah Politent 6×6', category: 'Khemah', build: () => politent(6, 6) },
-  { id: 'khemah-politent-12', name: 'Khemah Politent 6×12', category: 'Khemah', build: () => politent(6, 12) },
-  { id: 'khemah-arabic', name: 'Khemah Arabic 6×6', category: 'Khemah', build: () => arabicTent(6, 6) },
-  { id: 'khemah-arabic-5', name: 'Khemah Arabic 5×5', category: 'Khemah', build: () => arabicTent(5, 5, 2.5, 2.5) },
+  // Saiz standard sewaan khemah di Malaysia (kaki → meter). "nominal" = jejak tiang (tanpa langsir).
+  { id: 'khemah-piramid', name: 'Khemah Piramid 20×20 kaki', category: 'Khemah', nominal: { w: FT20, d: FT20 }, build: () => pyramidTent(FT20, FT20) },
+  { id: 'khemah-arabic', name: 'Khemah Arabic 20×20 kaki', category: 'Khemah', nominal: { w: FT20, d: FT20 }, build: () => arabicTent(FT20, FT20) },
+  { id: 'khemah-politent', name: 'Khemah Politent 20×40 kaki (1 bay)', category: 'Khemah', nominal: { w: FT20, d: FT40 }, build: () => politent(FT20, FT40, 2.5, 1.6) },
+  { id: 'khemah-piramid-3', name: 'Kanopi Piramid 10×10 kaki', category: 'Khemah', nominal: { w: FT10, d: FT10 }, build: () => pyramidTent(FT10, FT10, 2.4, 1.2) },
+  // Jenis lama (disorok daripada katalog) supaya pelan yang disimpan sebelum ini masih boleh dibuka.
+  { id: 'khemah-politent-12', name: 'Khemah Politent 20×40 kaki (1 bay)', category: 'Khemah', hidden: true, nominal: { w: FT20, d: FT40 }, build: () => politent(FT20, FT40, 2.5, 1.6) },
+  { id: 'khemah-arabic-5', name: 'Khemah Arabic 5×5 m', category: 'Khemah', hidden: true, build: () => arabicTent(5, 5, 2.5, 2.5) },
 
   { id: 'kerusi-banquet', name: 'Kerusi Banquet', category: 'Perabot', build: banquetChair },
   { id: 'kerusi-plastik', name: 'Kerusi Plastik', category: 'Perabot', build: plasticChair },

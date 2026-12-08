@@ -121,7 +121,12 @@ export function loadPrototype(type) {
   const c = getCatalogEntry(type)
   if (!c) return Promise.reject(new Error(`Barang tidak dijumpai dalam katalog: ${type}`))
   const p = (async () => {
-    if (!c.custom) return normalize(c.build())
+    if (!c.custom) {
+      const proto = normalize(c.build())
+      // Guna ukuran nominal (cth. khemah 20×20 kaki = jejak tiang) untuk paparan saiz & susun atur.
+      if (c.nominal) proto.size = { ...proto.size, ...c.nominal }
+      return proto
+    }
     const obj = await loadObject(c.entry.url, c.entry.format)
     return normalize(obj, c.entry.scale || 1)
   })()
