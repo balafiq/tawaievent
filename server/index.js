@@ -103,16 +103,34 @@ app.delete('/api/library/:id', async (req, res) => {
 
 app.get('/api/codex/status', async (_req, res) => res.json(await codexStatus()))
 
-app.post('/api/codex/generate', (req, res) => {
-  const prompt = clean(req.body?.prompt, '', 2000)
-  if (!prompt) return res.status(400).json({ error: 'Sila tulis penerangan model' })
+// Gambar rujukan untuk Codex (multipart "images"), disimpan dalam memori dahulu.
+const IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
+const refUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 12 * 1024 * 1024, files: 3 },
+  fileFilter: (_req, file, cb) => (IMAGE_TYPES[file.mimetype] ? cb(null, true) : cb(new Error('Gambar mesti JPG, PNG atau WEBP')))
+})
+
+app.post('/api/codex/generate', (req, res, next) => (req.is('multipart/form-data') ? refUpload.array('images', 3)(req, res, (err) => (err ? res.status(400).json({ error: err.message }) : next())) : next()), (req, res) => {
+  const body = req.body || {}
+  const images = (req.files || []).map((f) => ({ buffer: f.buffer, ext: IMAGE_TYPES[f.mimetype] }))
+  const prompt = clean(body.prompt, '', 2000)
+  if (!prompt && !images.length) return res.status(400).json({ error: 'Sila tulis penerangan model atau masukkan gambar' })
+  let rawSize = body.size
+  if (typeof rawSize === 'string') {
+    try {
+      rawSize = JSON.parse(rawSize)
+    } catch {
+      rawSize = {}
+    }
+  }
   const size = {}
   for (const k of ['w', 'd', 'h']) {
-    const v = Number(req.body?.size?.[k])
+    const v = Number(rawSize?.[k])
     if (v > 0 && v < 200) size[k] = v
   }
   try {
-    const job = startJob({ prompt, name: clean(req.body.name, ''), category: clean(req.body.category, 'Jana AI', 40), size })
+    const job = startJob({ prompt, images, name: clean(body.name, ''), category: clean(body.category, 'Jana AI', 40), size })
     res.json({ job })
   } catch (e) {
     res.status(429).json({ error: e.message })

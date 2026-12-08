@@ -20,7 +20,7 @@ ke atas pelan tapak, kemudian susun, putar dan ubah saiz.
 - **Senarai barang & anggaran kos** (RM/unit) → eksport CSV untuk sebut harga
 - Simpan/buka pelan (`.tawai.json`), autosimpan dalam pelayar, eksport **PNG** & **GLB**
 - **Muat naik model 3D sendiri** (GLB, GLTF, OBJ, STL, JSON spec) ke *Koleksi Saya* untuk digunakan dalam semua pelan akan datang, dengan pengesanan unit (m/cm/mm/inci/kaki)
-- **Jana model 3D dengan Codex CLI** — tulis penerangan (cth. *"Khemah kanopi 3×3 warna merah putih"*), pelayan menjalankan `codex exec` yang menghasilkan model 3D dan menyimpannya ke koleksi
+- **Jana model 3D dengan Codex CLI** — tulis penerangan (cth. *"Khemah kanopi 3×3 warna merah putih"*), **atau ambil/pilih gambar barang** (sehingga 3 gambar, penerangan jadi pilihan); pelayan menjalankan `codex exec` yang menghasilkan model 3D dan menyimpannya ke koleksi
 
 ## Mula
 
@@ -62,8 +62,8 @@ npm run preview
 
 1. Pelayan mencipta folder kerja terasing `data/jobs/<id>/` berisi `SCHEMA.md` (format model) dan `TASK.md`.
 2. Ia menjalankan:
-   `codex exec --skip-git-repo-check --sandbox workspace-write --output-last-message … "<arahan>"`
-   Codex hanya boleh menulis dalam folder itu.
+   `codex exec --skip-git-repo-check --sandbox workspace-write --output-last-message … [--image rujukan-1.jpg …] -- "<arahan>"`
+   Codex hanya boleh menulis dalam folder itu. Jika pengguna memasukkan gambar, gambar itu (dikecilkan ke ±1600 px di telefon/pelayar) dihantar dengan `--image` dan Codex diminta meniru bentuk, bahagian dan warnanya. Gambar pertama disimpan bersama model (`data/models/<id>-rujukan.jpg`).
 3. Codex menulis `model.json` — model 3D yang dibina daripada bentuk asas (box, cylinder, cone, sphere, torus, pyramid, plane, lathe, capsule) dalam unit meter.
 4. Pelayan mengesahkan & membersihkan JSON (`shared/spec.js`), menyimpannya ke `data/models/`, dan menambahnya ke *Koleksi Saya*.
 5. App memaparkan model itu dalam 3D; ia boleh diseret ke mana-mana pelan.

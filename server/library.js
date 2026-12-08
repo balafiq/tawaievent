@@ -62,9 +62,14 @@ export async function removeEntry(id) {
   const [e] = items.splice(idx, 1)
   await persist()
   if (e.file) await fs.rm(path.join(MODELS_DIR, path.basename(e.file)), { force: true })
+  if (e.refImage) await fs.rm(path.join(MODELS_DIR, path.basename(e.refImage)), { force: true })
   return true
 }
 
 export function publicEntry(e) {
-  return { ...e, url: `/files/${encodeURIComponent(path.basename(e.file))}` }
+  return {
+    ...e,
+    url: `/files/${encodeURIComponent(path.basename(e.file))}`,
+    refUrl: e.refImage ? `/files/${encodeURIComponent(path.basename(e.refImage))}` : undefined
+  }
 }

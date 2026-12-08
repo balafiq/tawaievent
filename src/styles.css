@@ -194,6 +194,19 @@ kbd { border: 1px solid #d4dbd9; border-bottom-width: 2px; }
 .sel-bar button:active { background: rgba(255,255,255,.15); }
 .sel-bar .danger { color: #fca5a5; }
 
+/* ---------- gambar rujukan Codex ---------- */
+.ref-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.ref-thumb { position: relative; width: 96px; height: 96px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.ref-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.ref-thumb button { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; border: none; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; line-height: 1; }
+.ref-add { width: 96px; height: 96px; border: 2px dashed #b9d3cf; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; text-align: center; color: var(--muted); cursor: pointer; padding: 4px; background: #f8fbfa; }
+.ref-add span { font-size: 24px; }
+.ref-add:hover { border-color: var(--accent-2); }
+.job-ref { max-height: 160px; max-width: 100%; border-radius: 8px; display: block; margin: 6px 0; }
+.job-result figure { margin: 0; text-align: center; }
+.job-result figcaption { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.job-result figure img { object-fit: cover; }
+
 /* ---------- peta tapak sebenar ---------- */
 .steps { margin: 10px 0; padding-left: 20px; line-height: 1.6; font-size: 13.5px; }
 .steps li { margin-bottom: 6px; }

@@ -39,7 +39,13 @@ export const api = {
   updateItem: (id, patch) => req(`/api/library/${encodeURIComponent(id)}`, json('PATCH', patch)).then((r) => r.item),
   deleteItem: (id) => req(`/api/library/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   codexStatus: () => req('/api/codex/status'),
-  generate: (payload) => req('/api/codex/generate', json('POST', payload)).then((r) => r.job),
+  generate: (payload, images = []) => {
+    if (!images.length) return req('/api/codex/generate', json('POST', payload)).then((r) => r.job)
+    const fd = new FormData()
+    for (const [k, v] of Object.entries(payload)) fd.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v ?? ''))
+    images.forEach((b, i) => fd.append('images', b, `rujukan-${i + 1}.jpg`))
+    return req('/api/codex/generate', { method: 'POST', body: fd }).then((r) => r.job)
+  },
   job: (id) => req(`/api/codex/jobs/${encodeURIComponent(id)}`).then((r) => r.job),
   cancelJob: (id) => req(`/api/codex/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST' })
 }

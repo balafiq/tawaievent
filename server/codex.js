@@ -27,7 +27,7 @@ export function codexStatus() {
   })
 }
 
-function buildPrompt({ prompt, name, category, size }) {
+function buildPrompt({ prompt, name, category, size, imageNames = [] }) {
   const dims = size && (size.w || size.d || size.h)
     ? `Target overall size (approx): width ${size.w || '?'} m (x), depth ${size.d || '?'} m (z), height ${size.h || '?'} m (y).`
     : 'Choose realistic real-world dimensions.'
@@ -35,7 +35,10 @@ function buildPrompt({ prompt, name, category, size }) {
     'You are generating a 3D model for TawaiEvent, an event-layout planning app used by Malaysian event organizers.',
     'Read SCHEMA.md in the current directory. Then create the file `model.json` in the current directory that follows that schema exactly.',
     '',
-    `Object requested by the user (may be in Malay): """${prompt}"""`,
+    imageNames.length
+      ? `REFERENCE PHOTO${imageNames.length > 1 ? 'S' : ''} ATTACHED (${imageNames.join(', ')}, also saved in this directory). Recreate the main object shown in the photo as faithfully as the primitive schema allows: same overall form and silhouette, proportions, number and placement of parts (poles, legs, panels, scallops, decorations), and colours (sample them from the photo as #rrggbb). Ignore the background, ground, people and sky.`
+      : '',
+    prompt ? `Object requested by the user (may be in Malay): """${prompt}"""` : 'The user gave no text description: identify the object from the photo yourself and give it a short Malay display name in "name".',
     name ? `Display name: ${name}` : '',
     category ? `Category: ${category}` : '',
     dims,
@@ -79,7 +82,8 @@ export function startJob(input) {
   const job = {
     id,
     status: 'running',
-    prompt: input.prompt,
+    prompt: input.prompt || (input.images?.length ? '(daripada gambar)' : ''),
+    images: input.images?.length || 0,
     name: input.name,
     category: input.category,
     startedAt: new Date().toISOString(),
@@ -101,20 +105,30 @@ async function run(job, input) {
   const dir = path.join(JOBS_DIR, job.id)
   await fs.mkdir(dir, { recursive: true })
   await fs.writeFile(path.join(dir, 'SCHEMA.md'), SPEC_DOC)
-  const prompt = buildPrompt(input)
+  // gambar rujukan → fail dalam folder kerja, dihantar ke Codex dengan --image
+  const imageNames = []
+  for (const [i, img] of (input.images || []).entries()) {
+    const n = `rujukan-${i + 1}.${img.ext}`
+    await fs.writeFile(path.join(dir, n), img.buffer)
+    imageNames.push(n)
+  }
+  const prompt = buildPrompt({ ...input, imageNames })
   await fs.writeFile(path.join(dir, 'TASK.md'), prompt)
 
   let spec
   if (MOCK) {
     pushLog(job, '[mod demo] CODEX_MOCK=1 — tiada panggilan sebenar ke Codex CLI.')
+    if (imageNames.length) pushLog(job, `[mod demo] ${imageNames.length} gambar rujukan diterima tetapi tidak dianalisis dalam mod demo.`)
     await new Promise((r) => setTimeout(r, 1500))
     spec = sanitizeSpec(mockSpec(input))
   } else {
     const lastMsgFile = path.join(dir, 'last-message.txt')
     const args = ['exec', '--skip-git-repo-check', '--sandbox', 'workspace-write', '--output-last-message', lastMsgFile]
     if (CODEX_MODEL) args.push('--model', CODEX_MODEL)
-    args.push(...CODEX_EXTRA_ARGS, prompt)
-    pushLog(job, `$ ${CODEX_BIN} exec --sandbox workspace-write … (folder: data/jobs/${job.id})`)
+    for (const n of imageNames) args.push('--image', path.join(dir, n))
+    // "--" wajib: --image menerima banyak nilai dan akan "menelan" prompt jika tiada pemisah
+    args.push(...CODEX_EXTRA_ARGS, '--', prompt)
+    pushLog(job, `$ ${CODEX_BIN} exec --sandbox workspace-write${imageNames.length ? ` --image ${imageNames.join(' ')}` : ''} … (folder: data/jobs/${job.id})`)
 
     const code = await new Promise((resolve, reject) => {
       const proc = spawn(CODEX_BIN, args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], env: process.env })
@@ -152,7 +166,13 @@ async function run(job, input) {
   if (input.name) spec.name = String(input.name).slice(0, 80)
   if (input.category) spec.category = String(input.category).slice(0, 40)
   await fs.writeFile(path.join(MODELS_DIR, file), JSON.stringify(spec))
+  let refImage
+  if (input.images?.length) {
+    refImage = `${id}-rujukan.${input.images[0].ext}`
+    await fs.writeFile(path.join(MODELS_DIR, refImage), input.images[0].buffer)
+  }
   const entry = await addEntry({
+    refImage,
     id,
     name: spec.name,
     category: spec.category,

@@ -17,7 +17,7 @@ function poll(id) {
   timers[id] = setTimeout(async () => {
     try {
       const job = await api.job(id)
-      useJobs.setState((s) => ({ jobs: { ...s.jobs, [id]: job } }))
+      useJobs.setState((s) => ({ jobs: { ...s.jobs, [id]: { ...job, refPreview: s.jobs[id]?.refPreview } } }))
       if (job.status === 'running') return poll(id)
       if (job.status === 'done') {
         await refreshLibrary()
@@ -36,6 +36,28 @@ const EXAMPLES = [
   'Gerai makanan kayu gaya kampung dengan bumbung atap nipah',
   'Lampu tiang taman hiasan setinggi 2.5 meter dengan lampu bulat'
 ]
+
+/** Kecilkan gambar (maks 1600 px, JPEG) sebelum dihantar ke Codex. */
+function shrinkImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight))
+      const c = document.createElement('canvas')
+      c.width = Math.round(img.naturalWidth * k)
+      c.height = Math.round(img.naturalHeight * k)
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+      URL.revokeObjectURL(url)
+      c.toBlob((b) => (b ? resolve({ blob: b, url: URL.createObjectURL(b), name: file.name }) : reject(new Error('Gagal memproses gambar'))), 'image/jpeg', 0.88)
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error(`"${file.name}" bukan gambar yang boleh dibaca`))
+    }
+    img.src = url
+  })
+}
 
 function JobView({ job }) {
   const logRef = useRef()
@@ -60,11 +82,21 @@ function JobView({ job }) {
           </button>
         )}
       </div>
-      <div className="job-prompt">“{job.prompt}”</div>
+      {job.refPreview && job.status !== 'done' && <img className="job-ref" src={job.refPreview} alt="gambar rujukan" />}
+      {job.prompt && job.prompt !== '(daripada gambar)' && <div className="job-prompt">“{job.prompt}”</div>}
       {job.error && <div className="error">{job.error}</div>}
       {job.status === 'done' && job.entry && (
         <div className="job-result">
-          {thumb && thumb !== 'error' ? <img src={thumb} alt="" /> : <div className="thumb-ph" />}
+          {(job.refPreview || job.entry?.refUrl) && (
+            <figure>
+              <img src={job.refPreview || job.entry.refUrl} alt="gambar rujukan" />
+              <figcaption>Gambar</figcaption>
+            </figure>
+          )}
+          <figure>
+            {thumb && thumb !== 'error' ? <img src={thumb} alt="" /> : <div className="thumb-ph" />}
+            <figcaption>Model 3D</figcaption>
+          </figure>
           <div>
             <b>{job.entry.name}</b>
             <small>{job.entry.parts} bahagian · disimpan dalam Koleksi Saya</small>
@@ -96,6 +128,7 @@ export default function GenerateDialog() {
   const [size, setSize] = useState({ w: '', d: '', h: '' })
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [images, setImages] = useState([]) // [{ blob, url, name }]
   const current = useJobs((s) => (s.current ? s.jobs[s.current] : null))
   const [, tick] = useState(0)
 
@@ -112,13 +145,26 @@ export default function GenerateDialog() {
     setBusy(true)
     setError(null)
     try {
-      const job = await api.generate({ prompt, name, category, size })
+      const job = await api.generate({ prompt, name, category, size }, images.map((i) => i.blob))
+      if (images[0]) job.refPreview = images[0].url
       useJobs.setState((s) => ({ jobs: { ...s.jobs, [job.id]: job }, current: job.id }))
+      setImages([])
       poll(job.id)
     } catch (e) {
       setError(e.message)
     } finally {
       setBusy(false)
+    }
+  }
+
+  const addImages = async (files) => {
+    setError(null)
+    const list = [...(files || [])].filter((f) => f.type.startsWith('image/')).slice(0, 3 - images.length)
+    try {
+      const done = await Promise.all(list.map(shrinkImage))
+      setImages((cur) => [...cur, ...done].slice(0, 3))
+    } catch (e) {
+      setError(e.message)
     }
   }
 
@@ -168,17 +214,42 @@ export default function GenerateDialog() {
           </>
         ) : (
           <>
+            <div className="field">
+              <span>Gambar rujukan (pilihan) — Codex akan meniru bentuk & warna barang dalam gambar</span>
+              <div className="ref-row">
+                {images.map((im, i) => (
+                  <div key={im.url} className="ref-thumb">
+                    <img src={im.url} alt={im.name} />
+                    <button aria-label="Buang gambar" onClick={() => setImages(images.filter((_, j) => j !== i))}>
+                      ×
+                    </button>
+                  </div>
+                ))}
+                {images.length < 3 && (
+                  <label className="ref-add" onDragOver={(e) => e.preventDefault()} onDrop={(e) => (e.preventDefault(), addImages(e.dataTransfer.files))}>
+                    <input type="file" accept="image/*" multiple hidden onChange={(e) => (addImages(e.target.files), (e.target.value = ''))} />
+                    <span>📷</span>
+                    {images.length ? 'Tambah sudut lain' : 'Ambil / pilih gambar'}
+                  </label>
+                )}
+              </div>
+            </div>
             <label className="field">
-              <span>Terangkan barang yang ingin dijana</span>
-              <textarea rows={4} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="cth: Khemah kanopi 3x3 meter warna merah putih dengan langsir berkelok" />
+              <span>{images.length ? 'Penerangan tambahan (pilihan)' : 'Terangkan barang yang ingin dijana'}</span>
+              <textarea
+                rows={images.length ? 2 : 4}
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder={images.length ? 'cth: khemah piramid 20x20 kaki, warna putih, tiang aluminium' : 'cth: Khemah kanopi 3x3 meter warna merah putih dengan langsir berkelok'}
+              />
             </label>
-            <div className="chips">
+            {!images.length && <div className="chips">
               {EXAMPLES.map((ex) => (
                 <button key={ex} className="chip" onClick={() => setPrompt(ex)}>
                   {ex}
                 </button>
               ))}
-            </div>
+            </div>}
             <div className="row2">
               <label className="field">
                 <span>Nama (pilihan)</span>
@@ -206,14 +277,14 @@ export default function GenerateDialog() {
               ))}
             </div>
             <p className="muted">
-              Pelayan menjalankan <code>codex exec</code> dalam folder kerja terasing. Codex menulis fail <code>model.json</code> (bentuk 3D asas dalam meter) yang kemudian disahkan dan disimpan ke Koleksi Saya. Biasanya mengambil masa 1–5 minit.
+              Pelayan menjalankan <code>codex exec</code> dalam folder kerja terasing. Codex menulis fail <code>model.json</code> (bentuk 3D asas dalam meter) yang kemudian disahkan dan disimpan ke Koleksi Saya. Dengan gambar, Codex melihat gambar itu dan membina semula barang tersebut daripada bentuk asas. Biasanya mengambil masa 1–5 minit.
             </p>
             {error && <div className="error">{error}</div>}
             <footer>
               <button className="btn" onClick={close}>
                 Batal
               </button>
-              <button className="btn primary" disabled={!ready || !prompt.trim() || busy} onClick={submit}>
+              <button className="btn primary" disabled={!ready || (!prompt.trim() && !images.length) || busy} onClick={submit}>
                 {busy ? 'Menghantar…' : 'Jana Model 3D'}
               </button>
             </footer>
