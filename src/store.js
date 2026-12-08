@@ -61,7 +61,13 @@ const HEX = /^#[0-9a-f]{6}$/i
 export function normalizeScallop(sc) {
   if (!sc || typeof sc !== 'object') return null
   const layers = [0, 1, 2].includes(Number(sc.layers)) ? Number(sc.layers) : 1
-  return { layers, c1: HEX.test(sc.c1) ? sc.c1.toLowerCase() : '#ffffff', c2: HEX.test(sc.c2) ? sc.c2.toLowerCase() : '#d4a62a' }
+  return {
+    layers,
+    c1: HEX.test(sc.c1) ? sc.c1.toLowerCase() : '#ffffff',
+    c2: HEX.test(sc.c2) ? sc.c2.toLowerCase() : '#d4a62a',
+    legs: !!sc.legs,
+    c3: HEX.test(sc.c3) ? sc.c3.toLowerCase() : null
+  }
 }
 
 export const SHOT_MOVES = { diam: 'Diam', zoom: 'Zum masuk', pusing: 'Pusing perlahan', naik: 'Naik ke atas' }

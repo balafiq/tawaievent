@@ -33,13 +33,13 @@ function ScallopPanel({ item, proto }) {
   const st = useStore.getState()
   const cur = item.scallop || { layers: 1, c1: item.color || defaultTint(proto), c2: '#d4a62a' }
   const set = (patch, opts) => st.updateItem(item.id, { scallop: { ...cur, ...patch } }, opts)
-  const colorPick = (label, k) => (
+  const colorPick = (label, k, fallback) => (
     <div className="field">
       <span>{label}</span>
       <div className="color-row">
-        <input type="color" value={cur[k]} onPointerDown={() => st.record()} onChange={(e) => set({ [k]: e.target.value }, { record: false })} />
+        <input type="color" value={cur[k] || fallback} onPointerDown={() => st.record()} onChange={(e) => set({ [k]: e.target.value }, { record: false })} />
         {SCALLOP_COLORS.map((c) => (
-          <button key={c} className={'swatch' + (cur[k] === c ? ' on' : '')} style={{ background: c }} title={c} onClick={() => set({ [k]: c })} />
+          <button key={c} className={'swatch' + ((cur[k] || fallback) === c ? ' on' : '')} style={{ background: c }} title={c} onClick={() => set({ [k]: c })} />
         ))}
       </div>
     </div>
@@ -60,6 +60,10 @@ function ScallopPanel({ item, proto }) {
       </div>
       {cur.layers > 0 && colorPick(cur.layers === 2 ? 'Warna lapisan atas (luar)' : 'Warna langsir', 'c1')}
       {cur.layers === 2 && colorPick('Warna lapisan bawah (dalam)', 'c2')}
+      <label className="check legs-check">
+        <input type="checkbox" checked={!!cur.legs} onChange={(e) => set({ legs: e.target.checked, c3: cur.c3 || (cur.layers === 2 ? cur.c2 : cur.c1) })} /> Kain tutup tiang (kaki)
+      </label>
+      {cur.legs && colorPick('Warna kain tiang', 'c3', cur.layers === 2 ? cur.c2 : cur.c1)}
       <div className="scallop-actions">
         {sameType > 1 && (
           <button

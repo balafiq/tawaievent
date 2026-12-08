@@ -178,6 +178,41 @@ export function swagGeometry(span, sagTop, sagBot, folds = 5, bulge = 0.12) {
   })
 }
 
+/**
+ * Kain penutup tiang: kain yang dikumpul di atas dan mengembang ke bawah hingga ke tanah,
+ * berkedut menegak dan membalut sisi luar tiang (bukaan menghadap ke dalam khemah).
+ * Asal = titik atas pada paksi tiang; arka berpusat pada +x.
+ */
+export function legDrapeGeometry(h, r0 = 0.1, r1 = 0.42, folds = 9, arc = Math.PI * 1.45) {
+  return cachedGeo(`drape${h.toFixed(3)},${r0},${r1},${folds},${arc.toFixed(3)}`, () => {
+    const na = 48
+    const nv = 24
+    const pos = []
+    const idx = []
+    for (let j = 0; j <= nv; j++) {
+      const v = j / nv
+      for (let i = 0; i <= na; i++) {
+        const a = i / na
+        const th = -arc / 2 + a * arc
+        const flare = r0 + (r1 - r0) * Math.pow(v, 1.4)
+        const r = flare * (1 + (0.05 + 0.12 * v) * Math.sin(folds * 2 * Math.PI * a))
+        pos.push(r * Math.cos(th), -v * h, r * Math.sin(th))
+      }
+    }
+    for (let j = 0; j < nv; j++)
+      for (let i = 0; i < na; i++) {
+        const a = j * (na + 1) + i
+        const b = a + na + 1
+        idx.push(a, b, a + 1, a + 1, b, b + 1)
+      }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    geo.setIndex(idx)
+    geo.computeVertexNormals()
+    return geo
+  })
+}
+
 /** Letak satu objek pada setiap sisi segi empat w×d (hadapan, belakang, kanan, kiri), menghadap ke luar. */
 function aroundRect(w, d, make) {
   const g = new THREE.Group()
@@ -218,12 +253,24 @@ function swagSide(len, y, material, { sagTop, sagBot, bulge, inset = 0 }) {
  * layers 0 (tiada) / 1 / 2 swag, warna c1 (lapisan atas, di hadapan) & c2 (lapisan bawah, lebih labuh di belakang).
  * Jalur kain rata di atas ikut warna fabrik khemah (base).
  */
-export function customValance(p, { layers = 1, c1 = '#ffffff', c2 = '#d4a62a' } = {}, base = '#ffffff') {
+export function customValance(p, { layers = 1, c1 = '#ffffff', c2 = '#d4a62a', legs = false, c3 = null } = {}, base = '#ffffff') {
   const g = new THREE.Group()
   g.userData.valance = p
-  if (!layers) return g
   const fab = (c) => mat(c, { roughness: 0.88, side: THREE.DoubleSide })
   const bandH = Math.max(0.4, p.height * 1.15)
+  if (legs) {
+    // kain tutup tiang di setiap bucu, dari bawah jalur rata hingga ke tanah
+    const yTop = layers ? p.y - bandH + 0.02 : p.y - 0.02
+    const geo = legDrapeGeometry(yTop, 0.1, 0.42)
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1]) {
+        const m = setup(new THREE.Mesh(geo, fab(c3 || (layers === 2 ? c2 : c1))))
+        m.position.set(sx * (p.w / 2 - 0.05), yTop, sz * (p.d / 2 - 0.05))
+        m.rotation.y = -Math.atan2(sz, sx) // arka menghadap ke luar (pepenjuru bucu)
+        g.add(m)
+      }
+  }
+  if (!layers) return g
   // jalur rata di bahagian atas (menutup alang)
   const band = aroundRect(p.w + 0.03, p.d + 0.03, (len) => {
     const s = new THREE.Group()
