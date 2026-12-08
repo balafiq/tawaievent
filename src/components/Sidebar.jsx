@@ -66,7 +66,7 @@ export default function Sidebar() {
 
   const remove = async (e) => {
     const used = useStore.getState().plan.items.filter((i) => i.type === libTypeId(e)).length
-    if (!confirm(`Padam "${e.name}" daripada koleksi?${used ? `\n${used} barang dalam pelan ini menggunakannya.` : ''}`)) return
+    if (!(await useStore.getState().ask(`Padam "${e.name}" daripada koleksi?${used ? ` ${used} barang dalam pelan ini menggunakannya.` : ''}`, 'Padam'))) return
     try {
       await api.deleteItem(e.id)
       await refreshLibrary()
@@ -87,7 +87,7 @@ export default function Sidebar() {
         </button>
       </div>
       <input className="search" placeholder="Cari barang… (cth: khemah, kerusi)" value={q} onChange={(e) => setQ(e.target.value)} />
-      <p className="hint">Seret barang ke pelan, atau klik untuk letak di tengah.</p>
+      <p className="hint">{matchMedia('(pointer: coarse)').matches ? 'Ketik barang untuk letak di tengah paparan, kemudian seret dengan jari.' : 'Seret barang ke pelan, atau klik untuk letak di tengah.'}</p>
       <div className="catalog">
         <section>
           <h3 onClick={() => setOpen((o) => ({ ...o, mine: !o.mine }))}>

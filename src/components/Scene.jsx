@@ -5,6 +5,9 @@ import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls, PerspectiveCamera, OrthographicCamera, Sky, Grid, Html, Line } from '@react-three/drei'
 import { useStore } from '../store.js'
 import { usePrototype, instantiate, getCatalogEntry } from '../catalog/index.js'
+import { isMobileNow } from '../useMobile.js'
+
+const MOBILE = isMobileNow()
 
 const D2R = Math.PI / 180
 export const sceneApi = { camera: null, gl: null, controls: null, scene: null, items: null }
@@ -352,7 +355,7 @@ function Lights() {
         castShadow
         position={sun}
         intensity={2.4}
-        shadow-mapSize={[4096, 4096]}
+        shadow-mapSize={MOBILE ? [2048, 2048] : [4096, 4096]}
         shadow-camera-left={-ext}
         shadow-camera-right={ext}
         shadow-camera-top={ext}
@@ -392,7 +395,7 @@ export default function Scene() {
     <div className="scene" ref={wrap} onDragOver={onDragOver} onDrop={onDrop} onContextMenu={(e) => e.preventDefault()}>
       <Canvas
         shadows
-        dpr={[1, 2]}
+        dpr={MOBILE ? [1, 1.5] : [1, 2]}
         gl={{ preserveDrawingBuffer: true, antialias: true }}
         onPointerMissed={(e) => e.button === 0 && useStore.getState().select(null)}
       >

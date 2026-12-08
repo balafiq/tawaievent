@@ -66,7 +66,7 @@ export default function Toolbar() {
   return (
     <header className="toolbar">
       <div className="brand">
-        <img src="/favicon.svg" alt="" />
+        <img src="favicon.svg" alt="" />
         <span>
           Tawai<b>Event</b>
         </span>
@@ -103,8 +103,8 @@ export default function Toolbar() {
 
       <div className="tb-group">
         <button
-          onClick={() => {
-            if (plan.items.length && !confirm('Mula pelan baharu? (Pelan semasa boleh dipulihkan dengan Buat Asal)')) return
+          onClick={async () => {
+            if (plan.items.length && !(await st.ask('Mula pelan baharu? Pelan semasa boleh dipulihkan dengan Buat Asal.', 'Mula baharu'))) return
             st.resetPlan()
           }}
         >

@@ -71,6 +71,7 @@ export const useStore = create((set, get) => ({
   rates: loadJSON(RATES_KEY, {}),
   dialog: null, // 'upload' | 'generate' | null
   cameraNonce: 0,
+  confirmBox: null, // { text, okText, resolve }
   toast: null,
 
   // ---------- sejarah ----------
@@ -172,6 +173,14 @@ export const useStore = create((set, get) => ({
   },
   setDragging(dragging) {
     set({ dragging })
+  },
+  /** Dialog pengesahan dalam app (window.confirm tidak berfungsi dalam sesetengah pelayar/bingkai). */
+  ask(text, okText = 'Ya') {
+    return new Promise((resolve) => set({ confirmBox: { text, okText, resolve } }))
+  },
+  answer(ok) {
+    get().confirmBox?.resolve(ok)
+    set({ confirmBox: null })
   },
   openDialog(dialog) {
     set({ dialog })

@@ -174,8 +174,45 @@ kbd { border: 1px solid #d4dbd9; border-bottom-width: 2px; }
   .main { grid-template-columns: 230px 1fr 260px; }
   .plan-name { width: 150px; }
 }
-@media (max-width: 800px) {
-  .main { grid-template-columns: 1fr; grid-template-rows: 1fr 200px; }
-  .sidebar { order: 2; }
-  .inspector { display: none; }
-}
+/* ---------- dialog pengesahan & bar pilihan ---------- */
+.modal.confirm { width: min(380px, 92vw); }
+.modal.confirm p { margin: 4px 0 8px; font-size: 15px; line-height: 1.5; }
+.sel-bar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 4px; background: rgba(23,33,31,.92); padding: 5px; border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.25); z-index: 10; max-width: calc(100% - 16px); overflow-x: auto; }
+.sel-bar button { border: none; background: transparent; color: #fff; padding: 0 12px; min-height: 42px; border-radius: 10px; font-size: 14px; white-space: nowrap; cursor: pointer; }
+.sel-bar button:active { background: rgba(255,255,255,.15); }
+.sel-bar .danger { color: #fca5a5; }
+
+/* ---------- telefon ---------- */
+.m-main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.m-stage { position: relative; flex: 1; min-height: 0; display: flex; }
+.m-stage .scene { flex: 1; }
+.m-sheet { background: var(--panel); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(0,0,0,.08); display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }
+.m-sheet.open { height: 46dvh; }
+.m-tabs { display: flex; gap: 6px; padding: 6px 8px; flex: none; }
+.m-tabs button { flex: 1; min-height: 42px; border: 1px solid var(--line); background: #fff; border-radius: 10px; font-weight: 600; color: var(--muted); }
+.m-tabs button.on { background: var(--accent-soft); border-color: var(--accent-2); color: var(--accent); }
+.m-tabs .m-collapse { flex: 0 0 46px; font-size: 18px; }
+.m-body { flex: 1; min-height: 0; display: flex; }
+.m-body > aside { flex: 1; border: none; }
+
+.app.mobile { height: 100dvh; padding-top: env(safe-area-inset-top); }
+.app.mobile .toolbar { flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding: 6px 8px; scrollbar-width: none; }
+.app.mobile .toolbar::-webkit-scrollbar { display: none; }
+.app.mobile .toolbar > * { flex: none; }
+.app.mobile .brand { margin-right: 0; }
+.app.mobile .brand span, .app.mobile .spacer { display: none; }
+.app.mobile .plan-name { width: 130px; font-size: 15px; }
+.app.mobile .tb-group button, .app.mobile .seg button { min-height: 38px; }
+.app.mobile .side-actions { grid-template-columns: 1fr 1fr; padding: 8px 10px 4px; }
+.app.mobile .side-actions .btn { font-size: 13px; padding: 10px 6px; }
+.app.mobile .search { margin: 4px 10px 0; font-size: 16px; }
+.app.mobile .catalog { padding: 0 10px 12px; }
+.app.mobile .grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+.app.mobile .card { cursor: pointer; }
+.app.mobile .card-del { opacity: 1; }
+.app.mobile .field input, .app.mobile .field select, .app.mobile .field textarea, .app.mobile .summary input { font-size: 16px; min-height: 40px; }
+.app.mobile .keys { display: none; }
+.app.mobile .tabs button { padding: 8px; }
+.app.mobile .modal { padding: 14px; max-height: 88dvh; }
+.app.mobile .row3 { grid-template-columns: 1fr 1fr 1fr; }
+.app.mobile .toast { bottom: calc(46dvh + 16px); max-width: 90vw; text-align: center; }

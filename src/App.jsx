@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from './store.js'
 import { refreshLibrary } from './api.js'
+import { useMobile } from './useMobile.js'
 import Toolbar from './components/Toolbar.jsx'
 import Sidebar from './components/Sidebar.jsx'
 import Scene from './components/Scene.jsx'
@@ -17,7 +18,10 @@ function useShortcuts() {
       const mod = e.ctrlKey || e.metaKey
       const sel = s.plan.items.find((i) => i.id === s.selectedId)
       const key = e.key.toLowerCase()
-      if (mod && key === 'z') {
+      if (s.confirmBox) {
+        if (e.key === 'Escape') s.answer(false)
+        if (e.key === 'Enter') s.answer(true)
+      } else if (mod && key === 'z') {
         e.preventDefault()
         e.shiftKey ? s.redo() : s.undo()
       } else if (mod && key === 'y') {
@@ -61,22 +65,95 @@ function Toast() {
   return <div className={'toast ' + toast.kind}>{toast.text}</div>
 }
 
+function ConfirmBox() {
+  const box = useStore((s) => s.confirmBox)
+  if (!box) return null
+  const answer = useStore.getState().answer
+  return (
+    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && answer(false)}>
+      <div className="modal confirm">
+        <p>{box.text}</p>
+        <footer>
+          <button className="btn" onClick={() => answer(false)}>
+            Batal
+          </button>
+          <button className="btn primary" autoFocus onClick={() => answer(true)}>
+            {box.okText}
+          </button>
+        </footer>
+      </div>
+    </div>
+  )
+}
+
+/** Bar tindakan terapung untuk barang dipilih (telefon). */
+function SelectionBar({ onMore }) {
+  const sel = useStore((s) => s.plan.items.find((i) => i.id === s.selectedId))
+  if (!sel) return null
+  const s = useStore.getState()
+  const rot = (d) => s.updateItem(sel.id, { rot: (((sel.rot + d) % 360) + 360) % 360 })
+  return (
+    <div className="sel-bar">
+      <button onClick={() => rot(-15)} aria-label="Putar kiri 15 darjah">⟲ 15°</button>
+      <button onClick={() => rot(90)} aria-label="Putar 90 darjah">⟳ 90°</button>
+      <button onClick={() => s.duplicateItem(sel.id)}>⧉ Salin</button>
+      <button className="danger" onClick={() => s.removeItem(sel.id)}>
+        🗑 Padam
+      </button>
+      <button onClick={onMore}>⚙ Lagi</button>
+    </div>
+  )
+}
+
+function MobileLayout() {
+  const [tab, setTab] = useState('katalog') // 'katalog' | 'sifat' | null (tertutup)
+  const toggle = (t) => setTab((cur) => (cur === t ? null : t))
+  return (
+    <div className="m-main">
+      <div className="m-stage">
+        <Scene />
+        <SelectionBar onMore={() => setTab('sifat')} />
+      </div>
+      <div className={'m-sheet' + (tab ? ' open' : '')}>
+        <div className="m-tabs">
+          <button className={tab === 'katalog' ? 'on' : ''} onClick={() => toggle('katalog')}>
+            ＋ Barang
+          </button>
+          <button className={tab === 'sifat' ? 'on' : ''} onClick={() => toggle('sifat')}>
+            ⚙ Sifat & Senarai
+          </button>
+          <button className="m-collapse" onClick={() => setTab(null)} aria-label="Tutup panel">
+            {tab ? '▾' : '▴'}
+          </button>
+        </div>
+        {tab && <div className="m-body">{tab === 'katalog' ? <Sidebar /> : <Inspector />}</div>}
+      </div>
+    </div>
+  )
+}
+
 export default function App() {
   const dialog = useStore((s) => s.dialog)
+  const mobile = useMobile()
   useShortcuts()
   useEffect(() => {
     refreshLibrary()
   }, [])
   return (
-    <div className="app">
+    <div className={'app' + (mobile ? ' mobile' : '')}>
       <Toolbar />
-      <div className="main">
-        <Sidebar />
-        <Scene />
-        <Inspector />
-      </div>
+      {mobile ? (
+        <MobileLayout />
+      ) : (
+        <div className="main">
+          <Sidebar />
+          <Scene />
+          <Inspector />
+        </div>
+      )}
       {dialog === 'upload' && <UploadDialog />}
       {dialog === 'generate' && <GenerateDialog />}
+      <ConfirmBox />
       <Toast />
     </div>
   )
