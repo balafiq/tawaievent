@@ -71,7 +71,7 @@ function politent(w = 6, d = 6, H = 2.5, rise = 1.5) {
   return g
 }
 
-/** Khemah Arabic: bumbung melengkung cekung dengan puncak, langsir berhias emas & tirai di tiang. */
+/** Khemah Arabic: bumbung melengkung cekung dengan puncak & langsir berhias emas; tiang dibiarkan kosong. */
 function arabicTent(w = 6, d = 6, H = 2.5, rise = 2.9) {
   const g = new THREE.Group()
   cornerPoles(g, w, d, H, 0.09)
@@ -93,15 +93,6 @@ function arabicTent(w = 6, d = 6, H = 2.5, rise = 2.9) {
   )
   g.add(markRoof(group(roof, finial)))
   g.add(valance(w + 0.06, d + 0.06, H + 0.01, 0.42, M.fabric(), { scallopDepth: 0.12, trim: M.gold() }))
-  // tirai di setiap tiang (diikat dengan reben emas)
-  for (const sx of [-1, 1])
-    for (const sz of [-1, 1]) {
-      const x = sx * (w / 2 - 0.05)
-      const z = sz * (d / 2 - 0.05)
-      g.add(cyl(0.1, 0.32, 1.25, M.fabric(), x, 0.625, z, 12, true))
-      g.add(cyl(0.1, 0.1, 0.08, M.gold(), x, 1.27, z, 12))
-      g.add(cyl(0.22, 0.1, H - 1.6, M.fabric(), x, 1.3 + (H - 1.6) / 2, z, 12, true))
-    }
   return g
 }
 
