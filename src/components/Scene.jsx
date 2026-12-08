@@ -6,7 +6,7 @@ import { OrbitControls, PerspectiveCamera, OrthographicCamera, Sky, Grid, Html, 
 import { useStore } from '../store.js'
 import { usePrototype, instantiate, getCatalogEntry } from '../catalog/index.js'
 import { isMobileNow } from '../useMobile.js'
-import { VideoDirector, useVideo } from '../video.js'
+import { VideoDirector, useVideo, addShotFromView } from '../video.js'
 
 const MOBILE = isMobileNow()
 
@@ -467,6 +467,7 @@ function Lights() {
 export default function Scene() {
   const view = useStore((s) => s.view)
   const recording = useVideo((s) => s.phase === 'recording')
+  const shotCount = useStore((s) => s.plan.shots.length)
   const wrap = useRef()
 
   const onDragOver = (e) => {
@@ -504,9 +505,16 @@ export default function Scene() {
         <VideoDirector />
       </Canvas>
       {!recording && (
-        <button className="stage-fab" onClick={() => useStore.getState().openDialog('video')} title="Rakam video pusingan 3D pelan">
-          🎥 Video
-        </button>
+        <div className="stage-fabs">
+          {view === '3d' && (
+            <button className="stage-fab" onClick={addShotFromView} title="Simpan sudut kamera ini sebagai babak video">
+              ＋ Babak{shotCount ? ` (${shotCount})` : ''}
+            </button>
+          )}
+          <button className="stage-fab" onClick={() => useStore.getState().openDialog('video')} title="Rakam video 3D pelan">
+            🎥 Video
+          </button>
+        </div>
       )}
     </div>
   )

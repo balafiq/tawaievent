@@ -2,6 +2,7 @@
 // Contoh: "letak 10 kerusi bawah khemah arabic", "susun 100 kerusi depan pentas dalam 5 baris",
 //         "padam semua kerusi", "putar pentas 180", "saiz tapak 60x40", "warna khemah arabic merah".
 // Berjalan sepenuhnya dalam pelayar (tiada AI / pelayan diperlukan), jadi pantas dan berfungsi luar talian.
+import { addShotFromView } from '../video.js'
 import { useStore } from '../store.js'
 import { BUILTINS, getCatalogEntry, loadPrototype, libTypeId } from '../catalog/index.js'
 
@@ -722,6 +723,14 @@ export async function runCommand(raw) {
     st.setVenue({ width: +w.toFixed(2), depth: +d.toFixed(2) })
     st.resetCamera()
     return { ok: true, text: `✓ Saiz tapak ditetapkan ${+w.toFixed(1)} × ${+d.toFixed(1)} m.` }
+  }
+  if (has(/\b(babak|scene)\b/) && !has(/\b(rakam|video)\b/) && !ents.length) {
+    if (has(/\b(padam|buang|kosongkan|hapus)\b/)) {
+      st.setShots([])
+      return { ok: true, text: '✓ Semua babak video dipadam.' }
+    }
+    const n = addShotFromView()
+    return n ? { ok: true, text: `🎬 Babak ${n} disimpan daripada sudut kamera sekarang.` } : { ok: false, text: 'Tukar ke paparan 3D dahulu untuk menambah babak.' }
   }
   if (has(/\b(video|rakam|rakaman)\b/) && !ents.length) {
     st.openDialog('video')

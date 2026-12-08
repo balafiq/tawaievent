@@ -18,7 +18,8 @@ export const GROUNDS = {
 export const newPlan = () => ({
   name: 'Pelan Majlis Baharu',
   venue: { width: 40, depth: 30, ground: 'rumput' },
-  items: []
+  items: [],
+  shots: []
 })
 
 function loadJSON(key, fallback) {
@@ -51,7 +52,31 @@ export function normalizePlan(p) {
       color: typeof it.color === 'string' ? it.color : null,
       label: typeof it.label === 'string' ? it.label : ''
     }))
-  return { name: typeof p.name === 'string' ? p.name : base.name, venue, items, underlay: normalizeUnderlay(p.underlay) }
+  return { name: typeof p.name === 'string' ? p.name : base.name, venue, items, underlay: normalizeUnderlay(p.underlay), shots: normalizeShots(p.shots) }
+}
+
+export const SHOT_MOVES = { diam: 'Diam', zoom: 'Zum masuk', pusing: 'Pusing perlahan', naik: 'Naik ke atas' }
+const vec3 = (v) => (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) ? v.map((n) => +n.toFixed(3)) : null)
+
+/** Babak video: sudut kamera tersimpan (kedudukan + sasaran), tempoh & gerakan. */
+export function normalizeShots(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((b) => {
+      const pos = vec3(b?.pos)
+      const target = vec3(b?.target)
+      if (!pos || !target) return null
+      return {
+        id: typeof b.id === 'string' ? b.id : uid(),
+        name: typeof b.name === 'string' ? b.name.slice(0, 60) : '',
+        pos,
+        target,
+        hold: Math.min(30, Math.max(1, Number(b.hold) || 3)),
+        move: SHOT_MOVES[b.move] ? b.move : 'zoom',
+        thumb: typeof b.thumb === 'string' && b.thumb.startsWith('data:image/') && b.thumb.length < 60000 ? b.thumb : null
+      }
+    })
+    .filter(Boolean)
+    .slice(0, 30)
 }
 
 /** Imej peta/pelan tapak sebenar sebagai lapisan bawah (skala dalam meter). */
@@ -102,12 +127,13 @@ export const useStore = create((set, get) => ({
     const { past, future, plan } = get()
     if (!past.length) return
     const prev = past[past.length - 1]
-    set({ plan: prev, past: past.slice(0, -1), future: [plan, ...future], selectedId: prev.items.some((i) => i.id === get().selectedId) ? get().selectedId : null })
+    // Babak video bukan sebahagian susun atur — kekal walaupun buat asal.
+    set({ plan: { ...prev, shots: plan.shots }, past: past.slice(0, -1), future: [plan, ...future], selectedId: prev.items.some((i) => i.id === get().selectedId) ? get().selectedId : null })
   },
   redo() {
     const { past, future, plan } = get()
     if (!future.length) return
-    set({ plan: future[0], future: future.slice(1), past: [...past, plan] })
+    set({ plan: { ...future[0], shots: plan.shots }, future: future.slice(1), past: [...past, plan] })
   },
 
   // ---------- pelan ----------
@@ -118,6 +144,9 @@ export const useStore = create((set, get) => ({
   resetPlan() {
     get().record()
     set({ plan: newPlan(), selectedId: null })
+  },
+  setShots(shots) {
+    set((s) => ({ plan: { ...s.plan, shots: normalizeShots(typeof shots === 'function' ? shots(s.plan.shots) : shots) } }))
   },
   setPlanName(name) {
     set((s) => ({ plan: { ...s.plan, name } }))
