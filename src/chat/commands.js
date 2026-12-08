@@ -497,10 +497,13 @@ function extractSeats(s) {
 
 function parse(raw) {
   const s0 = normalize(raw)
-  const { s, seats } = extractSeats(wordsToDigits(s0))
+  const s1 = wordsToDigits(s0)
+  const { s, seats } = extractSeats(s1)
   const ents = findEntities(s)
   const has = (re) => re.test(s)
-  return { s, ents, has, seats }
+  // "set meja …" = hanya set meja; "meja bulat …" = semua meja bulat (dengan atau tanpa kerusi)
+  const setWord = /\b(set|sat) (meja|\d+ (buah |unit |biji )?kerusi)\b/.test(s1)
+  return { s, ents, has, seats, setWord }
 }
 
 function help() {
@@ -550,10 +553,10 @@ async function doAdd(p, entIdx = 0) {
   if (!objEnt) return { ok: false, text: 'Barang apa yang hendak diletak? Contoh: "letak 10 kerusi bawah khemah arabic".' }
   let type = concrete(objEnt.type)
   const seatNote = []
-  if (p.seats && (setMejaSeats(type) || type === 'meja-bulat')) {
-    const k = Math.max(2, Math.min(12, p.seats))
-    if (k !== p.seats) seatNote.push(`Set meja bulat boleh ada 2 hingga 12 kerusi — saya guna ${k}.`)
-    type = setMejaType(k)
+  if (p.seats != null && (setMejaSeats(type) || type === 'meja-bulat')) {
+    const k = p.seats < 2 ? 0 : Math.min(12, p.seats)
+    if (k !== p.seats) seatNote.push(k ? `Set meja bulat boleh ada 2 hingga 12 kerusi — saya guna ${k}.` : 'Meja bulat sahaja, tanpa kerusi.')
+    type = k ? setMejaType(k) : 'meja-bulat'
   }
   const targetEnt = prep ? ents.find((e) => e.start >= prep.end) : null
 
@@ -826,18 +829,19 @@ function doBays(p) {
 
 function doSeats(p) {
   const st = useStore.getState()
-  const k = Math.max(2, Math.min(12, p.seats))
+  const k = p.seats < 2 ? 0 : Math.min(12, p.seats)
   const isSet = (i) => setMejaSeats(i.type) > 0 || i.type === 'meja-bulat'
   const sel = st.plan.items.find((i) => i.id === st.selectedId && isSet(i))
   const ref = p.ents.find((e) => e.type === 'set-meja-bulat')
   const r = ref ? refFor(p.s, ref) : {}
-  let targets = sel && !r.all ? [sel] : st.plan.items.filter((i) => setMejaSeats(i.type) > 0)
+  let targets = sel && !r.all ? [sel] : st.plan.items.filter((i) => (p.setWord ? setMejaSeats(i.type) > 0 : isSet(i)))
   if (!sel && r.nth) targets = targets[r.nth - 1] ? [targets[r.nth - 1]] : []
-  if (!targets.length) return { ok: false, text: `Tiada set meja bulat dalam pelan. Cuba "letak 5 set meja bulat dengan ${k} kerusi".` }
+  if (!targets.length) return { ok: false, text: `Tiada ${p.setWord ? 'set ' : ''}meja bulat dalam pelan. Cuba "letak 5 set meja bulat dengan ${k} kerusi".` }
   const update = {}
-  for (const t of targets) update[t.id] = { type: setMejaType(k) }
+  for (const t of targets) update[t.id] = { type: k ? setMejaType(k) : 'meja-bulat' }
   st.applyBatch({ update })
-  return { ok: true, text: `✓ ${targets.length} set meja bulat kini ada ${k} kerusi setiap satu (${targets.length * k} kerusi).` }
+  if (!k) return { ok: true, text: `✓ Kerusi dibuang daripada ${targets.length} meja bulat (meja sahaja).` }
+  return { ok: true, text: `✓ ${targets.length} meja bulat kini dikelilingi ${k} kerusi setiap satu (${targets.length * k} kerusi).${p.seats > 12 ? ' (Maksimum 12 kerusi.)' : ''}` }
 }
 
 /** Jalankan satu arahan. Mengembalikan { ok, text }. */
@@ -917,7 +921,7 @@ export async function runCommand(raw) {
   if (has(/\b(putar|pusing|rotate|pusingkan|putarkan)\b/)) return doRotate(p)
   if (has(/\b(warna|cat|colour|color)\b/) && !has(/\b(letak|tambah|masukkan|susun|pasang)\b/)) return doColor(p)
   if (has(/\b(alih|pindah|pindahkan|alihkan|gerak|gerakkan|move)\b/)) return doMove(p)
-  if (p.seats && has(/\b(tukar|jadikan|jadi|ubah|tukarkan|tetapkan|kepada|kurangkan|tambah kerusi)\b/) && !has(/\b(letak|masukkan|susun|pasang)\b/)) return doSeats(p)
+  if (p.seats != null && has(/\b(tukar|jadikan|jadi|ubah|tukarkan|tetapkan|kepada|kurangkan|tambah kerusi)\b/) && !has(/\b(letak|masukkan|susun|pasang)\b/)) return doSeats(p)
   if (has(/\b\d+ bays?\b/) && has(/\b(tukar|jadikan|jadi|ubah|tukarkan|set|tetapkan|kepada)\b/)) return doBays(p)
   if (ents.length) return doAdd(p)
   return {

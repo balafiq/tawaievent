@@ -340,3 +340,6 @@ canvas.recording { object-fit: contain; background: #111; }
 .legs-check { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; font-size: 13px; }
 .bay-seg button { flex: 1; padding: 5px 0; }
 .seat-seg button { min-width: 0; font-size: 12px; padding: 5px 0; }
+.seat-loose { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding: 8px; border-radius: 8px; background: #fff7e6; border: 1px solid #f3d9a4; }
+.seat-loose .btn { align-self: flex-start; padding: 5px 10px; font-size: 13px; }
+.seat-seg button:first-child { flex: 1.8; }

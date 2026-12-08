@@ -134,18 +134,7 @@ function ItemProps({ item }) {
           </small>
         </div>
       )}
-      {setMejaSeats(item.type) > 0 && (
-        <div className="field">
-          <span>Bilangan kerusi mengelilingi meja</span>
-          <div className="seg bay-seg seat-seg">
-            {SET_MEJA_SEATS.map((n) => (
-              <button key={n} type="button" className={setMejaSeats(item.type) === n ? 'on' : ''} onClick={() => updateItem(item.id, { type: setMejaType(n) })}>
-                {n}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {(setMejaSeats(item.type) > 0 || item.type === 'meja-bulat') && <SeatPanel item={item} />}
       <label className="field">
         <span>Label / nota</span>
         <input type="text" placeholder="cth: Meja VIP 1" value={item.label} onChange={(e) => updateItem(item.id, { label: e.target.value }, { record: false })} />
@@ -381,6 +370,52 @@ function Summary() {
       <button className="btn block" onClick={exportCsv}>
         ⬇ Eksport CSV (sebut harga)
       </button>
+    </div>
+  )
+}
+
+const LOOSE_CHAIR = new Set(['kerusi-banquet', 'kerusi-plastik'])
+
+/** Bilangan kerusi mengelilingi meja bulat: 0 = meja sahaja, 2–12 = set meja bulat. */
+function SeatPanel({ item }) {
+  const n = setMejaSeats(item.type)
+  // kerusi berasingan yang sudah diletak rapat di sekeliling meja ini (cth. daripada "6 kerusi sekeliling meja bulat")
+  const loose = useStore(
+    (s) =>
+      s.plan.items
+        .filter((i) => LOOSE_CHAIR.has(i.type) && Math.hypot(i.x - item.x, i.z - item.z) < 1.6 * Math.max(item.sx, item.sz))
+        .map((i) => i.id)
+        .join(','),
+  )
+  const looseIds = loose ? loose.split(',') : []
+  const setSeats = (k) => useStore.getState().updateItem(item.id, { type: k ? setMejaType(k) : 'meja-bulat' })
+  const merge = () => {
+    const k = Math.max(2, Math.min(12, looseIds.length + n))
+    useStore.getState().applyBatch({ remove: looseIds, update: { [item.id]: { type: setMejaType(k) } } })
+  }
+  return (
+    <div className="field">
+      <span>Kerusi mengelilingi meja</span>
+      <div className="seg bay-seg seat-seg">
+        {[0, ...SET_MEJA_SEATS].map((k) => (
+          <button key={k} type="button" className={n === k ? 'on' : ''} title={k ? `${k} kerusi` : 'Meja sahaja'} onClick={() => setSeats(k)}>
+            {k || 'Tiada'}
+          </button>
+        ))}
+      </div>
+      <small className="muted">
+        {n ? `${n} kerusi · meja 5 kaki muat 8–10 orang dengan selesa (maks. 12)` : 'Meja sahaja — pilih bilangan kerusi untuk letak kerusi sekeliling meja'}
+      </small>
+      {looseIds.length > 0 && (
+        <div className="seat-loose">
+          <small>
+            Ada {looseIds.length} kerusi berasingan di sekeliling meja ini.
+          </small>
+          <button type="button" className="btn small" onClick={merge}>
+            Gabung jadi set {Math.max(2, Math.min(12, looseIds.length + n))} kerusi
+          </button>
+        </div>
+      )}
     </div>
   )
 }
