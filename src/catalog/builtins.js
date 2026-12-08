@@ -75,9 +75,10 @@ function politent(bays = 1, bay = FT20, span = FT40, H = 2.6, rise = 2.2) {
   const roof = mesh(gableRoofGeometry(span + 0.06, L + 0.06, rise), M.fabric(), 0, H, 0)
   roof.rotation.y = Math.PI / 2 // rabung sepanjang bay (paksi x)
   g.add(markRoof(roof))
-  const v = valance(L + 0.06, span + 0.06, H + 0.01, 0.3)
+  // langsir hanya pada dua sisi panjang; hujung depan/belakang (segi tiga bumbung) dibiarkan kosong
+  const v = valance(L + 0.06, span + 0.06, H + 0.01, 0.3, M.fabric(), { sidesOnly: true })
   v.userData.valance.poles = poles
-  v.userData.valance.swagGaps = { x: bays, z: 1 } // swag terus dari tiang ke tiang (tiada ikatan di tengah)
+  v.userData.valance.swagGaps = { x: bays, z: 0 } // swag terus dari tiang ke tiang, tiada di hujung
   g.add(v)
   return g
 }

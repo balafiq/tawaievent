@@ -101,7 +101,7 @@ export function scallopGeometry(width, height, scallopDepth = 0.09, scallopWidth
 }
 
 /** Satu lapisan langsir berkelok sekeliling segi empat w×d, digantung dari ketinggian y. */
-function valanceLayer(w, d, y, height, material, { scallopDepth = 0.08, trim = null, phase = 0 } = {}) {
+function valanceLayer(w, d, y, height, material, { scallopDepth = 0.08, trim = null, phase = 0, sidesOnly = false } = {}) {
   const g = new THREE.Group()
   const front = setup(new THREE.Mesh(scallopGeometry(w, height, scallopDepth, 0.42, phase), material))
   front.position.set(0, y, d / 2)
@@ -114,7 +114,8 @@ function valanceLayer(w, d, y, height, material, { scallopDepth = 0.08, trim = n
   const side2 = side.clone()
   side2.position.set(-w / 2, y, 0)
   side2.rotation.y = -Math.PI / 2
-  g.add(front, back, side, side2)
+  g.add(front, back)
+  if (!sidesOnly) g.add(side, side2) // sidesOnly: hanya sisi panjang (depan/belakang dalam koordinat model)
   if (trim) {
     // jalur hiasan (contohnya emas) di bahagian atas langsir
     g.add(box(w + 0.02, 0.05, 0.02, trim, 0, y - 0.04, d / 2 + 0.005))
@@ -131,7 +132,7 @@ function valanceLayer(w, d, y, height, material, { scallopDepth = 0.08, trim = n
  */
 export function valance(w, d, y, height = 0.3, material = M.fabric(), opts = {}) {
   const sd = opts.scallopDepth ?? 0.08
-  const g = valanceLayer(w, d, y, height, material, { scallopDepth: sd, trim: opts.trim })
+  const g = valanceLayer(w, d, y, height, material, { scallopDepth: sd, trim: opts.trim, sidesOnly: opts.sidesOnly })
   g.userData.valance = { w, d, y, height, sd, trim: !!opts.trim }
   return g
 }
@@ -234,11 +235,12 @@ function aroundRect(w, d, make) {
  * Bilangan swag pada satu sisi. Asal: diikat di tengah sisi (sekurang-kurangnya 2, satu setiap ~10 kaki).
  * Jika model menetapkan swagGaps (cth. politent), swag terus dari tiang ke tiang.
  */
-const swagCount = (p, len, axis) => (p.swagGaps?.[axis] ? p.swagGaps[axis] : Math.max(2, Math.round(len / 3.05)))
+const swagCount = (p, len, axis) => (p.swagGaps?.[axis] !== undefined ? p.swagGaps[axis] : Math.max(2, Math.round(len / 3.05)))
 
 /** Deretan n swag sepanjang satu sisi, dari ikatan ke ikatan. */
 function swagSide(len, n, y, material, { sagTop, sagBot, bulge, inset = 0 }) {
   const g = new THREE.Group()
+  if (!n) return g // sisi tanpa swag (cth. hujung politent)
   const span = len / n
   const k = Math.min(1.4, Math.max(0.5, span / 3.05)) // lendutan ikut panjang rentang
   const geo = swagGeometry(span, sagTop * k, sagBot * k, Math.max(3, Math.round(5 * k)), bulge * k)
@@ -280,8 +282,9 @@ export function customValance(p, { layers = 1, c1 = '#ffffff', c2 = '#d4a62a', l
   }
   if (!layers) return g
   // jalur rata di bahagian atas (menutup alang)
-  const band = aroundRect(p.w + 0.03, p.d + 0.03, (len) => {
+  const band = aroundRect(p.w + 0.03, p.d + 0.03, (len, axis) => {
     const s = new THREE.Group()
+    if (p.swagGaps?.[axis] === 0) return s // tiada langsir di sisi ini
     s.add(setup(new THREE.Mesh(cachedGeo(`band${len.toFixed(3)},${bandH}`, () => new THREE.PlaneGeometry(len, bandH)), fab(base))))
     s.children[0].position.y = p.y - bandH / 2 + 0.02
     return s
