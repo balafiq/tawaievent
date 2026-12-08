@@ -8,6 +8,7 @@ import Scene from './components/Scene.jsx'
 import Inspector from './components/Inspector.jsx'
 import UploadDialog from './components/UploadDialog.jsx'
 import GenerateDialog from './components/GenerateDialog.jsx'
+import VenueDialog from './components/VenueDialog.jsx'
 
 function useShortcuts() {
   useEffect(() => {
@@ -153,6 +154,7 @@ export default function App() {
       )}
       {dialog === 'upload' && <UploadDialog />}
       {dialog === 'generate' && <GenerateDialog />}
+      {(dialog === 'venue' || dialog === 'venue-new') && <VenueDialog />}
       <ConfirmBox />
       <Toast />
     </div>

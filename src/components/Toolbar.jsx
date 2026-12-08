@@ -15,6 +15,7 @@ const safeName = (s) => (s || 'pelan').replace(/[\\/:*?"<>|]+/g, '-').trim() || 
 
 export default function Toolbar() {
   const plan = useStore((s) => s.plan)
+  const venue = plan.venue
   const view = useStore((s) => s.view)
   const showRoofs = useStore((s) => s.showRoofs)
   const snap = useStore((s) => s.snap)
@@ -82,6 +83,10 @@ export default function Toolbar() {
         </button>
       </div>
 
+      <button className="venue-btn" onClick={() => st.openDialog('venue')} title="Tetapkan saiz tapak">
+        📐 Tapak {+venue.width.toFixed(1)}×{+venue.depth.toFixed(1)} m
+      </button>
+
       <div className="tb-group">
         <button className="icon" disabled={!canUndo} onClick={st.undo} title="Buat asal (Ctrl+Z)">↶</button>
         <button className="icon" disabled={!canRedo} onClick={st.redo} title="Buat semula (Ctrl+Y)">↷</button>
@@ -106,6 +111,8 @@ export default function Toolbar() {
           onClick={async () => {
             if (plan.items.length && !(await st.ask('Mula pelan baharu? Pelan semasa boleh dipulihkan dengan Buat Asal.', 'Mula baharu'))) return
             st.resetPlan()
+            st.resetCamera()
+            st.openDialog('venue-new')
           }}
         >
           Baharu

@@ -151,6 +151,9 @@ function VenuePanel() {
         <NumberField label="Lebar tapak" suffix="m" step={1} min={5} max={500} value={venue.width} onCommit={(width) => setVenue({ width })} />
         <NumberField label="Dalam tapak" suffix="m" step={1} min={5} max={500} value={venue.depth} onCommit={(depth) => setVenue({ depth })} />
       </div>
+      <button className="btn block venue-more" onClick={() => useStore.getState().openDialog('venue')}>
+        📐 Pratetap saiz & unit kaki…
+      </button>
       <label className="field">
         <span>Permukaan</span>
         <select value={venue.ground} onChange={(e) => setVenue({ ground: e.target.value })}>

@@ -103,8 +103,8 @@ export const useStore = create((set, get) => ({
   setPlanName(name) {
     set((s) => ({ plan: { ...s.plan, name } }))
   },
-  setVenue(patch) {
-    get().record()
+  setVenue(patch, { record = true } = {}) {
+    if (record) get().record()
     set((s) => ({ plan: { ...s.plan, venue: { ...s.plan.venue, ...patch } } }))
   },
   addItem(type, x, z, extra = {}) {

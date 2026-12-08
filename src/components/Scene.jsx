@@ -72,6 +72,19 @@ function beginDrag(e, mode, item) {
   window.addEventListener('pointercancel', onDragEnd, { once: true })
 }
 
+/** Seret pemegang tepi/bucu tapak untuk ubah saiz (tapak sentiasa berpusat pada 0,0). */
+function beginVenueDrag(e, axes) {
+  const ev = e.nativeEvent
+  drag = { mode: 'venue', axes, sx: ev.clientX, sy: ev.clientY, moved: false }
+  if (sceneApi.controls) sceneApi.controls.enabled = false
+  window.addEventListener('pointermove', onDragMove)
+  window.addEventListener('pointerup', onDragEnd, { once: true })
+  window.addEventListener('pointercancel', onDragEnd, { once: true })
+}
+
+export const VENUE_MIN = 5
+export const VENUE_MAX = 500
+
 function onDragMove(ev) {
   if (!drag) return
   if (!drag.moved) {
@@ -82,8 +95,15 @@ function onDragMove(ev) {
   }
   const p = groundPoint(ev.clientX, ev.clientY)
   if (!p) return
-  const { snap, snapStep, updateItem } = useStore.getState()
-  if (drag.mode === 'move') {
+  const { snap, snapStep, updateItem, setVenue } = useStore.getState()
+  if (drag.mode === 'venue') {
+    const step = snap && !ev.altKey ? 1 : 0.1
+    const size = (v) => +Math.min(VENUE_MAX, Math.max(VENUE_MIN, snapTo(Math.abs(v) * 2, step))).toFixed(1)
+    const patch = {}
+    if (drag.axes.includes('x')) patch.width = size(p.x)
+    if (drag.axes.includes('z')) patch.depth = size(p.z)
+    setVenue(patch, { record: false })
+  } else if (drag.mode === 'move') {
     let x = p.x + drag.offX
     let z = p.z + drag.offZ
     if (snap && !ev.altKey) {
@@ -184,6 +204,7 @@ function Ground() {
         infiniteGrid={false}
       />
       <Line points={border} color="#0f766e" lineWidth={3} />
+      <VenueHandles W={W} D={D} />
       <Html position={[0, 0.05, D / 2 + 1.2]} center zIndexRange={[20, 0]} className="venue-label">
         ▲ HADAPAN · {W} m
       </Html>
@@ -192,6 +213,47 @@ function Ground() {
       </Html>
     </group>
   )
+}
+
+function VenueHandles({ W, D }) {
+  const r = Math.min(2, Math.max(0.35, Math.max(W, D) / 70))
+  const handles = [
+    [W / 2, 0, 'x', 'ew-resize'],
+    [-W / 2, 0, 'x', 'ew-resize'],
+    [0, D / 2, 'z', 'ns-resize'],
+    [0, -D / 2, 'z', 'ns-resize'],
+    [W / 2, D / 2, 'xz', 'nwse-resize'],
+    [-W / 2, -D / 2, 'xz', 'nwse-resize'],
+    [W / 2, -D / 2, 'xz', 'nesw-resize'],
+    [-W / 2, D / 2, 'xz', 'nesw-resize']
+  ]
+  return handles.map(([x, z, axes, cursor]) => (
+    <group
+      key={`${axes}${Math.sign(x)}${Math.sign(z)}`}
+      position={[x, 0.06, z]}
+      rotation-x={-Math.PI / 2}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return
+        e.stopPropagation()
+        useStore.getState().select(null)
+        beginVenueDrag(e, axes)
+      }}
+      onPointerOver={(e) => {
+        e.stopPropagation()
+        document.body.style.cursor = cursor
+      }}
+      onPointerOut={() => (document.body.style.cursor = '')}
+    >
+      <mesh>
+        <circleGeometry args={[r * 1.3, 24]} />
+        <meshBasicMaterial color="#0f766e" />
+      </mesh>
+      <mesh position-z={0.01}>
+        <circleGeometry args={[axes === 'xz' ? r * 0.45 : r * 0.8, 24]} />
+        <meshBasicMaterial color="#ffffff" />
+      </mesh>
+    </group>
+  ))
 }
 
 // ---------- barang ----------
@@ -312,9 +374,14 @@ function Bridge() {
 function CameraRig() {
   const view = useStore((s) => s.view)
   const nonce = useStore((s) => s.cameraNonce)
-  const { width: W, depth: D } = useStore((s) => s.plan.venue)
+  const venue = useStore((s) => s.plan.venue)
   const size = useThree((s) => s.size)
   const key = `${view}-${nonce}`
+  // Saiz tapak dibekukan untuk setiap kunci kamera: kamera hanya dipadankan semula bila
+  // paparan ditukar / dipusatkan, bukan semasa tapak diubah saiz (elak zum berubah ketika seret).
+  const fit = useRef(null)
+  if (fit.current?.key !== key) fit.current = { key, W: venue.width, D: venue.depth }
+  const { W, D } = fit.current
   if (view === '2d') {
     const zoom = Math.min(size.width / (W + 8), size.height / (D + 8))
     return (
