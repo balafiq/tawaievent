@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore, GROUNDS } from '../store.js'
 import { getCatalogEntry, usePrototype, defaultTint } from '../catalog/index.js'
+import { SCALLOP_COLORS } from '../catalog/parts.js'
 import { useThumbs } from '../catalog/thumbnails.js'
 
 function NumberField({ label, value, onCommit, step = 0.1, min, max, suffix }) {
@@ -23,6 +24,63 @@ function NumberField({ label, value, onCommit, step = 0.1, min, max, suffix }) {
         {suffix && <em>{suffix}</em>}
       </div>
     </label>
+  )
+}
+
+/** Langsir berkelok (scallop) khemah: tiada / 1 lapis / 2 lapis + warna setiap lapisan. */
+function ScallopPanel({ item, proto }) {
+  const sameType = useStore((s) => s.plan.items.filter((i) => i.type === item.type).length)
+  const st = useStore.getState()
+  const cur = item.scallop || { layers: 1, c1: item.color || defaultTint(proto), c2: '#d4a62a' }
+  const set = (patch, opts) => st.updateItem(item.id, { scallop: { ...cur, ...patch } }, opts)
+  const colorPick = (label, k) => (
+    <div className="field">
+      <span>{label}</span>
+      <div className="color-row">
+        <input type="color" value={cur[k]} onPointerDown={() => st.record()} onChange={(e) => set({ [k]: e.target.value }, { record: false })} />
+        {SCALLOP_COLORS.map((c) => (
+          <button key={c} className={'swatch' + (cur[k] === c ? ' on' : '')} style={{ background: c }} title={c} onClick={() => set({ [k]: c })} />
+        ))}
+      </div>
+    </div>
+  )
+  return (
+    <>
+      <h4>Langsir (scallop)</h4>
+      <div className="seg scallop-seg">
+        {[
+          [0, 'Tiada'],
+          [1, '1 lapis'],
+          [2, '2 lapis']
+        ].map(([n, label]) => (
+          <button key={n} type="button" className={cur.layers === n ? 'on' : ''} onClick={() => set({ layers: n })}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {cur.layers > 0 && colorPick(cur.layers === 2 ? 'Warna lapisan atas (luar)' : 'Warna langsir', 'c1')}
+      {cur.layers === 2 && colorPick('Warna lapisan bawah (dalam)', 'c2')}
+      <div className="scallop-actions">
+        {sameType > 1 && (
+          <button
+            className="link"
+            onClick={() => {
+              const update = {}
+              for (const it of st.plan.items) if (it.type === item.type) update[it.id] = { scallop: { ...cur } }
+              st.applyBatch({ update })
+              st.notify(`Langsir yang sama digunakan pada ${sameType} khemah`)
+            }}
+          >
+            Guna pada semua {sameType} khemah jenis ini
+          </button>
+        )}
+        {item.scallop && (
+          <button className="link" onClick={() => st.updateItem(item.id, { scallop: null })}>
+            asal
+          </button>
+        )}
+      </div>
+    </>
   )
 }
 
@@ -108,6 +166,8 @@ function ItemProps({ item }) {
           </div>
         </>
       )}
+
+      {proto?.hasValance && <ScallopPanel item={item} proto={proto} />}
 
       <div className="actions">
         <button className="btn" onClick={() => duplicateItem(item.id, Math.max(0.5, Math.ceil(w)))}>⧉ Salin</button>

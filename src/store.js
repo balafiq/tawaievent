@@ -50,9 +50,18 @@ export function normalizePlan(p) {
       sy: Number(it.sy) || 1,
       sz: Number(it.sz) || 1,
       color: typeof it.color === 'string' ? it.color : null,
-      label: typeof it.label === 'string' ? it.label : ''
+      label: typeof it.label === 'string' ? it.label : '',
+      scallop: normalizeScallop(it.scallop)
     }))
   return { name: typeof p.name === 'string' ? p.name : base.name, venue, items, underlay: normalizeUnderlay(p.underlay), shots: normalizeShots(p.shots) }
+}
+
+const HEX = /^#[0-9a-f]{6}$/i
+/** Pilihan langsir (scallop) khemah: null = asal; { layers: 0|1|2, c1, c2 }. */
+export function normalizeScallop(sc) {
+  if (!sc || typeof sc !== 'object') return null
+  const layers = [0, 1, 2].includes(Number(sc.layers)) ? Number(sc.layers) : 1
+  return { layers, c1: HEX.test(sc.c1) ? sc.c1.toLowerCase() : '#ffffff', c2: HEX.test(sc.c2) ? sc.c2.toLowerCase() : '#d4a62a' }
 }
 
 export const SHOT_MOVES = { diam: 'Diam', zoom: 'Zum masuk', pusing: 'Pusing perlahan', naik: 'Naik ke atas' }

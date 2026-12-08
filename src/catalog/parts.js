@@ -78,51 +78,80 @@ export function pyramid(w, h, d, material) {
 }
 
 /** Panel langsir dengan tepi bawah berkelok (scallop). Bahagian atas pada y=0, menghadap +Z. */
-export function scallopGeometry(width, height, scallopDepth = 0.09, scallopWidth = 0.42) {
-  return cachedGeo(`sc${width},${height},${scallopDepth},${scallopWidth}`, () => {
+export function scallopGeometry(width, height, scallopDepth = 0.09, scallopWidth = 0.42, phase = 0) {
+  return cachedGeo(`sc${width},${height},${scallopDepth},${scallopWidth},${phase}`, () => {
     const n = Math.max(1, Math.round(width / scallopWidth))
     const sw = width / n
+    // sempadan setiap kelok; phase 0.5 = kelok beranjak separuh (untuk lapisan kedua)
+    const xs = [width / 2]
+    for (let x = width / 2 - sw * (phase ? phase : 1); x > -width / 2 + 1e-4; x -= sw) xs.push(x)
+    xs.push(-width / 2)
     const s = new THREE.Shape()
     s.moveTo(-width / 2, 0)
     s.lineTo(width / 2, 0)
     s.lineTo(width / 2, -height)
-    for (let i = 0; i < n; i++) {
-      const x0 = width / 2 - i * sw
-      const x1 = x0 - sw
-      s.quadraticCurveTo((x0 + x1) / 2, -height - scallopDepth * 2, x1, -height)
+    for (let i = 0; i < xs.length - 1; i++) {
+      const x0 = xs[i]
+      const x1 = xs[i + 1]
+      s.quadraticCurveTo((x0 + x1) / 2, -height - scallopDepth * 2 * Math.min(1, (x0 - x1) / sw), x1, -height)
     }
     s.lineTo(-width / 2, 0)
     return new THREE.ShapeGeometry(s, 6)
   })
 }
 
-/**
- * Langsir sekeliling (valance) untuk segi empat w×d, digantung dari ketinggian y.
- * Mengembalikan Group.
- */
-export function valance(w, d, y, height = 0.3, material = M.fabric(), opts = {}) {
+/** Satu lapisan langsir berkelok sekeliling segi empat w×d, digantung dari ketinggian y. */
+function valanceLayer(w, d, y, height, material, { scallopDepth = 0.08, trim = null, phase = 0 } = {}) {
   const g = new THREE.Group()
-  const sd = opts.scallopDepth ?? 0.08
-  const front = setup(new THREE.Mesh(scallopGeometry(w, height, sd), material))
+  const front = setup(new THREE.Mesh(scallopGeometry(w, height, scallopDepth, 0.42, phase), material))
   front.position.set(0, y, d / 2)
   const back = front.clone()
   back.position.set(0, y, -d / 2)
   back.rotation.y = Math.PI
-  const side = setup(new THREE.Mesh(scallopGeometry(d, height, sd), material))
+  const side = setup(new THREE.Mesh(scallopGeometry(d, height, scallopDepth, 0.42, phase), material))
   side.position.set(w / 2, y, 0)
   side.rotation.y = Math.PI / 2
   const side2 = side.clone()
   side2.position.set(-w / 2, y, 0)
   side2.rotation.y = -Math.PI / 2
   g.add(front, back, side, side2)
-  if (opts.trim) {
+  if (trim) {
     // jalur hiasan (contohnya emas) di bahagian atas langsir
-    const t = opts.trim
-    g.add(box(w + 0.02, 0.05, 0.02, t, 0, y - 0.04, d / 2 + 0.005))
-    g.add(box(w + 0.02, 0.05, 0.02, t, 0, y - 0.04, -d / 2 - 0.005))
-    g.add(box(0.02, 0.05, d + 0.02, t, w / 2 + 0.005, y - 0.04, 0))
-    g.add(box(0.02, 0.05, d + 0.02, t, -w / 2 - 0.005, y - 0.04, 0))
+    g.add(box(w + 0.02, 0.05, 0.02, trim, 0, y - 0.04, d / 2 + 0.005))
+    g.add(box(w + 0.02, 0.05, 0.02, trim, 0, y - 0.04, -d / 2 - 0.005))
+    g.add(box(0.02, 0.05, d + 0.02, trim, w / 2 + 0.005, y - 0.04, 0))
+    g.add(box(0.02, 0.05, d + 0.02, trim, -w / 2 - 0.005, y - 0.04, 0))
   }
+  return g
+}
+
+/**
+ * Langsir sekeliling (valance / scallop) untuk segi empat w×d, digantung dari ketinggian y.
+ * Parameternya disimpan dalam userData.valance supaya pengguna boleh menukar bilangan lapisan & warna.
+ */
+export function valance(w, d, y, height = 0.3, material = M.fabric(), opts = {}) {
+  const sd = opts.scallopDepth ?? 0.08
+  const g = valanceLayer(w, d, y, height, material, { scallopDepth: sd, trim: opts.trim })
+  g.userData.valance = { w, d, y, height, sd, trim: !!opts.trim }
+  return g
+}
+
+export const SCALLOP_COLORS = ['#ffffff', '#f5e6c8', '#d4a62a', '#c62828', '#7b1e3a', '#e91e63', '#1e3a8a', '#0f766e', '#6b21a8', '#111827']
+
+/** Bina semula langsir mengikut pilihan pengguna: layers 0 (tiada) / 1 / 2, warna c1 (luar/atas) & c2 (dalam/bawah). */
+export function customValance(p, { layers = 1, c1 = '#ffffff', c2 = '#d4a62a' } = {}) {
+  const g = new THREE.Group()
+  g.userData.valance = p
+  if (!layers) return g
+  const fab = (c) => mat(c, { roughness: 0.9, side: THREE.DoubleSide })
+  const trim = p.trim ? M.gold() : null
+  if (layers === 1) {
+    g.add(valanceLayer(p.w, p.d, p.y, p.height, fab(c1), { scallopDepth: p.sd, trim }))
+    return g
+  }
+  // 2 lapis: lapisan luar lebih pendek di hadapan, lapisan dalam lebih labuh dengan kelok berselang
+  g.add(valanceLayer(p.w + 0.04, p.d + 0.04, p.y, p.height * 0.72, fab(c1), { scallopDepth: p.sd, trim }))
+  g.add(valanceLayer(p.w, p.d, p.y, p.height * 1.3, fab(c2), { scallopDepth: p.sd * 1.15, phase: 0.5 }))
   return g
 }
 

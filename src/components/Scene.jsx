@@ -4,7 +4,7 @@ import { memo, useEffect, useMemo, useRef } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls, PerspectiveCamera, OrthographicCamera, Sky, Grid, Html, Line } from '@react-three/drei'
 import { useStore } from '../store.js'
-import { usePrototype, instantiate, getCatalogEntry } from '../catalog/index.js'
+import { usePrototype, instantiate, applyScallop, getCatalogEntry } from '../catalog/index.js'
 import { isMobileNow } from '../useMobile.js'
 import { VideoDirector, useVideo, addShotFromView } from '../video.js'
 
@@ -330,7 +330,7 @@ const noRaycast = () => {}
 const Item = memo(function Item({ item, selected }) {
   const { proto, error } = usePrototype(item.type)
   const showRoofs = useStore((s) => s.showRoofs)
-  const obj = useMemo(() => (proto ? instantiate(proto, item.color) : null), [proto, item.color])
+  const obj = useMemo(() => (proto ? applyScallop(instantiate(proto, item.color), item.scallop) : null), [proto, item.color, item.scallop])
 
   useEffect(() => {
     if (!obj) return

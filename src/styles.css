@@ -331,3 +331,9 @@ canvas.recording { object-fit: contain; background: #111; }
   .shot-body input, .shot-body select { font-size: 12px; padding: 4px; }
   .shot-tools button { width: 26px; }
 }
+
+/* ---------- langsir (scallop) ---------- */
+.scallop-seg { margin-bottom: 8px; }
+.scallop-seg button { flex: 1; }
+.swatch.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+.scallop-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 2px; }

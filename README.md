@@ -15,6 +15,7 @@ ke atas pelan tapak, kemudian susun, putar dan ubah saiz.
 - **Pelan 2D** (pandangan atas, berskala meter) dan **paparan 3D** bebas
 - Sembunyi bumbung khemah (`B`) untuk susun kerusi/meja di bawahnya
 - Ubah saiz sebenar (meter), warna fabrik, label/nota
+- **Langsir (scallop) khemah** — tiada / 1 lapis / 2 lapis (lapisan atas pendek + lapisan bawah labuh dengan kelok berselang), warna setiap lapisan dipilih sendiri; boleh guna pada semua khemah sejenis sekali gus atau melalui chat (*"langsir khemah arabic 2 lapis putih emas"*)
 - **Susun berulang (grid)** — cth. 10 baris × 20 kerusi dengan satu klik
 - Buat asal / buat semula, snap grid 0.5 m & putaran 15°
 - **Senarai barang & anggaran kos** (RM/unit) → eksport CSV untuk sebut harga

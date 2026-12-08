@@ -486,6 +486,7 @@ function help() {
       '• letak 2 speaker sebelah pentas · 8 kerusi sekeliling meja bulat',
       '• alih pentas ke kiri · alih khemah arabic 2 meter ke kanan',
       '• putar khemah politent 90 · warna khemah arabic merah',
+      '• langsir khemah arabic 2 lapis putih emas · buang langsir khemah piramid',
       '• padam semua kerusi · padam kerusi bawah khemah arabic',
       '• saiz tapak 60 x 40 (atau 200 x 120 kaki)',
       '• berapa kerusi · tunjuk 2D · sembunyi bumbung · buat asal'
@@ -705,6 +706,49 @@ function doColor(p) {
   return { ok: true, text: `✓ Warna ${targets.length > 1 ? targets.length + ' ' : ''}${nameOf(targets[0].type)} ditukar kepada ${key}.` }
 }
 
+/** Langsir (scallop) khemah: "langsir khemah arabic 2 lapis merah emas", "buang langsir khemah piramid". */
+function doScallop(p) {
+  const st = useStore.getState()
+  const { s, ents } = p
+  let layers = null
+  if (/\b(2|dua)\s*(lapis|lapisan|layer)\b/.test(s)) layers = 2
+  else if (/\b(1|satu)\s*(lapis|lapisan|layer)\b/.test(s)) layers = 1
+  else if (/\b(buang|tiada|tanpa|padam|hapus|tak payah|takde)\b/.test(s)) layers = 0
+  // warna mengikut susunan disebut: pertama = lapisan atas/luar, kedua = lapisan bawah/dalam
+  const found = []
+  let rest = s
+  for (const c of Object.keys(COLORS).sort((a, b) => b.length - a.length)) {
+    const re = new RegExp(`\\b${c}\\b`)
+    const m = rest.match(re)
+    if (m) {
+      found.push([m.index, COLORS[c], c])
+      rest = rest.slice(0, m.index) + ' '.repeat(c.length) + rest.slice(m.index + c.length)
+    }
+  }
+  found.sort((a, b) => a[0] - b[0])
+  let targets
+  if (ents[0]) targets = st.plan.items.filter((i) => matchesType(i.type, ents[0].type))
+  else if (st.selectedId) targets = st.plan.items.filter((i) => i.id === st.selectedId)
+  else targets = st.plan.items.filter((i) => isTent(i.type))
+  targets = targets.filter((i) => isTent(i.type))
+  if (!targets.length) return { ok: false, text: 'Tiada khemah dalam pelan untuk ditukar langsirnya.' }
+  if (layers === null && !found.length) return { ok: false, text: 'Contoh: "langsir khemah arabic 2 lapis merah emas", "langsir khemah piramid 1 lapis putih", "buang langsir khemah politent".' }
+  const update = {}
+  for (const t of targets) {
+    const cur = t.scallop || { layers: 1, c1: t.color || '#ffffff', c2: '#d4a62a' }
+    const next = { ...cur }
+    if (layers !== null) next.layers = layers
+    else if (found.length > 1) next.layers = 2
+    if (found[0]) next.c1 = found[0][1]
+    if (found[1]) next.c2 = found[1][1]
+    update[t.id] = { scallop: next }
+  }
+  st.applyBatch({ update })
+  const sample = update[targets[0].id].scallop
+  const desc = sample.layers === 0 ? 'dibuang' : sample.layers === 2 ? `2 lapis${found.length ? ` (${found.map((f) => f[2]).slice(0, 2).join(' + ')})` : ''}` : `1 lapis${found[0] ? ` ${found[0][2]}` : ''}`
+  return { ok: true, text: `✓ Langsir ${targets.length} ${targets.length > 1 ? 'khemah' : nameOf(targets[0].type)} ${desc}.` }
+}
+
 /** Jalankan satu arahan. Mengembalikan { ok, text }. */
 export async function runCommand(raw) {
   const text = (raw || '').trim()
@@ -777,6 +821,7 @@ export async function runCommand(raw) {
     return { ok: true, text: show ? '✓ Bumbung khemah ditunjukkan.' : '✓ Bumbung khemah disembunyikan.' }
   }
   if (has(/\b(berapa|kira|jumlah|senarai|ada apa)\b/)) return { ok: true, text: countSummary(ents[0]?.type) }
+  if (has(/\b(scallop|langsir|lapis|lapisan|layer)\b/)) return doScallop(p)
   if (has(/\b(padam|buang|hapus|delete|remove|keluarkan|kosongkan)\b/)) return doRemove(p)
   if (has(/\b(putar|pusing|rotate|pusingkan|putarkan)\b/)) return doRotate(p)
   if (has(/\b(warna|cat|colour|color)\b/) && !has(/\b(letak|tambah|masukkan|susun|pasang)\b/)) return doColor(p)

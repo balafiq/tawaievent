@@ -8,6 +8,7 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { BUILTINS, CATEGORIES } from './builtins.js'
 import { buildFromSpec } from './spec.js'
+import { customValance } from './parts.js'
 import { useStore } from '../store.js'
 
 export { BUILTINS, CATEGORIES }
@@ -95,7 +96,9 @@ export function normalize(obj, scale = 1) {
   }
   let hasTint = false
   let hasRoof = false
+  let hasValance = false
   wrap.traverse((o) => {
+    if (o.userData.valance) hasValance = true
     if (!o.isMesh) return
     o.castShadow = true
     o.receiveShadow = true
@@ -103,7 +106,7 @@ export function normalize(obj, scale = 1) {
     for (const m of [].concat(o.material)) if (m?.userData?.tint) hasTint = true
   })
   const { w, h, d } = measure(wrap)
-  return { object: wrap, size: { w: Math.max(w, 0.01), h: Math.max(h, 0.01), d: Math.max(d, 0.01) }, hasTint, hasRoof }
+  return { object: wrap, size: { w: Math.max(w, 0.01), h: Math.max(h, 0.01), d: Math.max(d, 0.01) }, hasTint, hasRoof, hasValance }
 }
 
 const protoCache = new Map()
@@ -177,6 +180,22 @@ export function instantiate(proto, color) {
       if (!o.isMesh) return
       o.material = Array.isArray(o.material) ? o.material.map((m) => tinted(m, color)) : tinted(o.material, color)
     })
+  }
+  return obj
+}
+
+/** Ganti langsir (scallop) model dengan pilihan pengguna: { layers, c1, c2 }. */
+export function applyScallop(obj, scallop) {
+  if (!scallop) return obj
+  const found = []
+  obj.traverse((o) => o.userData.valance && found.push(o))
+  for (const old of found) {
+    const neu = customValance(old.userData.valance, scallop)
+    neu.position.copy(old.position)
+    neu.quaternion.copy(old.quaternion)
+    neu.scale.copy(old.scale)
+    old.parent.add(neu)
+    old.parent.remove(old)
   }
   return obj
 }
