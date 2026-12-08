@@ -8,7 +8,7 @@ ke atas pelan tapak, kemudian susun, putar dan ubah saiz.
 
 - **Katalog 26 barang 3D terbina** (dimodelkan secara prosedur, tanpa fail luar):
   - Khemah: **Piramid** 20×20 kaki & kanopi 10×10 kaki, **Arabic** 20×20 kaki, **Politent** 40 kaki lebar dengan **1–8 bay** (setiap bay 20 kaki; tiang hanya pada rangka bay: 1 bay = 4 kaki, 2 bay = 6 kaki, 3 bay = 8 kaki) — pilih dalam Sifat atau chat *"letak khemah politent 3 bay"*
-  - Perabot: kerusi banquet, kerusi plastik, sofa VIP, meja bulat, set meja bulat + 10 kerusi, meja panjang, meja buffet
+  - Perabot: kerusi banquet, kerusi plastik, sofa VIP, meja bulat, **set meja bulat dengan 2–12 kerusi** mengelilingi meja (pilih dalam Sifat, atau chat *"letak 5 set meja dengan 6 kerusi"*, *"tukar set meja jadi 8 kerusi"*), meja panjang, meja buffet
   - Pentas & hiasan: pentas 8×4 m dengan tangga, pelamin, **pintu gerbang** "Selamat Datang", backdrop, karpet merah, pasu pokok, rostrum
   - Teknikal & kemudahan: speaker, skrin LED, kipas misting, genset, tandas mudah alih, tiang Q
 - **Seret & lepas** dari katalog ke pelan; seret barang untuk alih, seret gelang oren untuk putar

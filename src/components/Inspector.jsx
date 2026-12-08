@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useStore, GROUNDS } from '../store.js'
 import { getCatalogEntry, usePrototype, defaultTint } from '../catalog/index.js'
 import { SCALLOP_COLORS } from '../catalog/parts.js'
-import { politentBays, politentType, POLITENT_MAX_BAYS } from '../catalog/builtins.js'
+import { politentBays, politentType, POLITENT_MAX_BAYS, SET_MEJA_SEATS, setMejaSeats, setMejaType } from '../catalog/builtins.js'
 import { useThumbs } from '../catalog/thumbnails.js'
 
 function NumberField({ label, value, onCommit, step = 0.1, min, max, suffix }) {
@@ -132,6 +132,18 @@ function ItemProps({ item }) {
           <small className="muted">
             {politentBays(item.type)} bay = {20 * politentBays(item.type)}×40 kaki · {2 * (politentBays(item.type) + 1)} batang tiang
           </small>
+        </div>
+      )}
+      {setMejaSeats(item.type) > 0 && (
+        <div className="field">
+          <span>Bilangan kerusi mengelilingi meja</span>
+          <div className="seg bay-seg seat-seg">
+            {SET_MEJA_SEATS.map((n) => (
+              <button key={n} type="button" className={setMejaSeats(item.type) === n ? 'on' : ''} onClick={() => updateItem(item.id, { type: setMejaType(n) })}>
+                {n}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       <label className="field">
@@ -267,7 +279,7 @@ function VenuePanel() {
   const venue = useStore((s) => s.plan.venue)
   const items = useStore((s) => s.plan.items)
   const setVenue = useStore((s) => s.setVenue)
-  const seats = items.reduce((n, it) => n + (it.type.startsWith('kerusi') ? 1 : it.type === 'set-meja-bulat' ? 10 : it.type === 'sofa-vip' ? 2 : 0), 0)
+  const seats = items.reduce((n, it) => n + (it.type.startsWith('kerusi') ? 1 : setMejaSeats(it.type) ? setMejaSeats(it.type) : it.type === 'sofa-vip' ? 2 : 0), 0)
   return (
     <div className="props">
       <h4>Tapak majlis</h4>

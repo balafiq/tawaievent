@@ -339,3 +339,4 @@ canvas.recording { object-fit: contain; background: #111; }
 .scallop-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 2px; }
 .legs-check { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; font-size: 13px; }
 .bay-seg button { flex: 1; padding: 5px 0; }
+.seat-seg button { min-width: 0; font-size: 12px; padding: 5px 0; }

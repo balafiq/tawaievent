@@ -5,6 +5,7 @@
 import { addShotFromView } from '../video.js'
 import { useStore } from '../store.js'
 import { BUILTINS, getCatalogEntry, loadPrototype, libTypeId } from '../catalog/index.js'
+import { setMejaSeats, setMejaType } from '../catalog/builtins.js'
 
 const D2R = Math.PI / 180
 const FT = 0.3048
@@ -81,7 +82,7 @@ const nameOf = (type) => getCatalogEntry(type)?.name || type
 
 function spacing(type) {
   if (SEATING.has(type)) return { gu: 0.12, gv: 0.5, margin: 0.3, gapTarget: 1.5 }
-  if (type === 'set-meja-bulat') return { gu: 0.3, gv: 0.3, margin: 0.05, gapTarget: 1.2 }
+  if (setMejaSeats(type)) return { gu: 0.6, gv: 0.6, margin: 0.05, gapTarget: 1.2 }
   if (type === 'meja-bulat') return { gu: 1.1, gv: 1.1, margin: 0.4, gapTarget: 1.2 }
   if (type === 'meja-panjang' || type === 'meja-buffet') return { gu: 0.6, gv: 1.2, margin: 0.4, gapTarget: 1.2 }
   if (isTent(type)) return { gu: 1, gv: 1, margin: 0, gapTarget: 1 }
@@ -216,8 +217,9 @@ const labelOf = (t) => ({ '*khemah': 'khemah', '*kerusi': 'kerusi', '*meja': 'me
 function matchesType(itemType, entType) {
   if (entType === '*khemah') return isTent(itemType)
   if (entType === '*kerusi') return itemType === 'kerusi-banquet' || itemType === 'kerusi-plastik'
-  if (entType === '*meja') return itemType.startsWith('meja') || itemType === 'set-meja-bulat'
+  if (entType === '*meja') return itemType.startsWith('meja') || setMejaSeats(itemType) > 0
   if (entType === 'khemah-politent') return /^khemah-politent/.test(itemType)
+  if (entType === 'set-meja-bulat') return setMejaSeats(itemType) > 0
   if (entType === 'khemah-arabic') return itemType === 'khemah-arabic' || itemType === 'khemah-arabic-5'
   return itemType === entType
 }
@@ -380,7 +382,7 @@ async function layoutRelative(type, n, target, rel, opts, venue) {
   const targetExtent = Math.abs(dirLocal[0]) * (tsz.w / 2) + Math.abs(dirLocal[1]) * (tsz.d / 2)
   const sideLen = Math.abs(dirLocal[0]) ? tsz.d : tsz.w
   let maxCols
-  if (seat || type.startsWith('meja') || type === 'set-meja-bulat') maxCols = Math.max(1, Math.floor((Math.min(venue.width - 2, Math.max(sideLen * 1.3, 6)) + sp.gu) / pu))
+  if (seat || type.startsWith('meja') || setMejaSeats(type) > 0) maxCols = Math.max(1, Math.floor((Math.min(venue.width - 2, Math.max(sideLen * 1.3, 6)) + sp.gu) / pu))
   else maxCols = n
   const { cols, rows } = gridDims(n, maxCols, opts.rows)
   const blockU = cols * pu - sp.gu
@@ -412,7 +414,7 @@ async function layoutVenue(type, n, rel, opts, venue, all) {
   const tent = isTent(type)
   const pu = isz.w + sp.gu
   const pv = isz.d + sp.gv
-  const maxCols = seat || type.startsWith('meja') || type === 'set-meja-bulat' ? Math.max(1, Math.floor((Math.min(venue.width, venue.depth) * 0.8 + sp.gu) / pu)) : n
+  const maxCols = seat || type.startsWith('meja') || setMejaSeats(type) > 0 ? Math.max(1, Math.floor((Math.min(venue.width, venue.depth) * 0.8 + sp.gu) / pu)) : n
   const { cols, rows } = gridDims(n, maxCols, opts.rows)
   const blockU = cols * pu - sp.gu
   const blockV = rows * pv - sp.gv
@@ -471,12 +473,34 @@ async function layoutFree(type, n, opts, venue, all, extraObstacles = []) {
 
 // ---------------------------------------------------------------- pelaksanaan
 
+// "set meja dengan 6 kerusi", "meja bulat 8 kerusi", "set meja memiliki 6 kerusi yang mengelilingi meja tersebut"
+// → bilangan kerusi bagi setiap set meja bulat; frasa kerusi dibuang supaya tidak dibaca sebagai barang berasingan.
+const SEAT_FILL = '(?:yang|tu|ini|itu|tersebut|dengan|berserta|beserta|bersama|serta|ada|ade|mempunyai|memiliki|punya|dan|setiap|tiap|satu|sebuah|masing|untuk|bagi|jadi|jadikan|kepada|ke|\\+|ke#\\d+|pertama|kedua|ketiga|keempat|kelima|keenam|ketujuh|kelapan|kesembilan|kesepuluh|terakhir|dipilih)'
+const SEAT_RE = new RegExp(
+  `\\b(meja(?: bulat| makan)?)((?: ${SEAT_FILL})*) (\\d+) (?:buah |unit |biji |bijik )?(?:kerusi|chairs?|tempat duduk)\\b` +
+    `(?: (?:yang )?(?:mengelilingi|kelilingi|keliling|sekeliling|di sekeliling|disekeliling|around|di keliling)(?: (?:setiap |tiap |satu |sebuah |se)?meja(?: bulat| makan)?(?: (?:tersebut|itu|tu|ini|tadi))?)?)?` +
+    `(?: (?:untuk |bagi |pada )?(?:setiap|tiap|satu|sebuah|se) ?(?:set )?meja(?: bulat| makan)?)?`
+)
+// "set 6 kerusi dengan meja", "set 6 kerusi mengelilingi meja"
+const SEAT_RE2 = /\bset (\d+) (?:buah |unit |biji )?kerusi(?: (?:yang )?(?:mengelilingi|kelilingi|keliling|sekeliling|di sekeliling|dengan|berserta|bersama|dan|serta|\+))? (?:sebuah |satu |1 )?meja(?: bulat| makan)?(?: (?:tersebut|itu|tu|ini))?\b/
+function extractSeats(s) {
+  s = s.replace(/ sat meja /g, ' set meja ')
+  const m2 = SEAT_RE2.exec(s)
+  if (m2) return { s: ` ${s.slice(0, m2.index)} set meja bulat ${s.slice(m2.index + m2[0].length)} `.replace(/\s+/g, ' '), seats: +m2[1] }
+  const m = SEAT_RE.exec(s)
+  if (!m) return { s, seats: null }
+  const before = s.slice(0, m.index).replace(/\bset $/, '')
+  // kekalkan rujukan ("ke-2", "kedua", "yang dipilih") supaya "tukar set meja ke-2 jadi 8 kerusi" masih tahu sasarannya
+  const ref = (m[2].match(/\b(ke#\d+|pertama|kedua|ketiga|keempat|kelima|keenam|ketujuh|kelapan|kesembilan|kesepuluh|terakhir|dipilih)\b/) || [''])[0]
+  return { s: ` ${before} set meja bulat ${ref} ${s.slice(m.index + m[0].length)} `.replace(/\s+/g, ' '), seats: +m[3] }
+}
+
 function parse(raw) {
   const s0 = normalize(raw)
-  const s = wordsToDigits(s0)
+  const { s, seats } = extractSeats(wordsToDigits(s0))
   const ents = findEntities(s)
   const has = (re) => re.test(s)
-  return { s, ents, has }
+  return { s, ents, has, seats }
 }
 
 function help() {
@@ -488,6 +512,7 @@ function help() {
       '• letak 4 set meja bulat dalam khemah politent',
       '• susun 100 kerusi depan pentas dalam 5 baris',
       '• letak meja bulat untuk 200 orang',
+      '• letak 5 set meja dengan 6 kerusi · tukar set meja jadi 8 kerusi',
       '• letak 3 khemah piramid bersambung',
       '• letak pentas di belakang · pintu gerbang di depan',
       '• letak 2 speaker sebelah pentas · 8 kerusi sekeliling meja bulat',
@@ -507,9 +532,14 @@ function countSummary(filterType) {
   const items = useStore.getState().plan.items
   const m = new Map()
   for (const it of items) if (!filterType || matchesType(it.type, filterType)) m.set(it.type, (m.get(it.type) || 0) + 1)
+  if (filterType === '*kerusi') {
+    // kerusi dalam set meja bulat turut dikira
+    const inSets = items.reduce((n, it) => n + setMejaSeats(it.type), 0)
+    if (inSets) m.set('__set', inSets)
+  }
   if (!m.size) return filterType ? `Tiada ${labelOf(filterType)} dalam pelan.` : 'Pelan masih kosong.'
   const total = [...m.values()].reduce((a, b) => a + b, 0)
-  return [...m].map(([t, n]) => `• ${nameOf(t)}: ${n}`).join('\n') + (m.size > 1 ? `\nJumlah: ${total}` : '')
+  return [...m].map(([t, n]) => `• ${t === '__set' ? 'Kerusi dalam set meja bulat' : nameOf(t)}: ${n}`).join('\n') + (m.size > 1 ? `\nJumlah: ${total}` : '')
 }
 
 async function doAdd(p, entIdx = 0) {
@@ -519,13 +549,20 @@ async function doAdd(p, entIdx = 0) {
   const objEnt = ents.find((e, i) => i >= entIdx && (!prep || e.start < prep.idx)) || ents[entIdx]
   if (!objEnt) return { ok: false, text: 'Barang apa yang hendak diletak? Contoh: "letak 10 kerusi bawah khemah arabic".' }
   let type = concrete(objEnt.type)
+  const seatNote = []
+  if (p.seats && (setMejaSeats(type) || type === 'meja-bulat')) {
+    const k = Math.max(2, Math.min(12, p.seats))
+    if (k !== p.seats) seatNote.push(`Set meja bulat boleh ada 2 hingga 12 kerusi — saya guna ${k}.`)
+    type = setMejaType(k)
+  }
   const targetEnt = prep ? ents.find((e) => e.start >= prep.end) : null
 
   let n = countFor(s, objEnt)
   const guests = s.match(/(?:untuk|bagi|muat)\s+(\d+)\s*(?:orang|tetamu|pax|jemputan|org)/)
   if (!n && guests) {
     const g = +guests[1]
-    if (type === 'meja-bulat' || type === 'set-meja-bulat') n = Math.ceil(g / 10)
+    if (type === 'meja-bulat') n = Math.ceil(g / 10)
+    else if (setMejaSeats(type)) n = Math.ceil(g / setMejaSeats(type))
     else if (type === 'meja-panjang') n = Math.ceil(g / 6)
     else n = g
   }
@@ -539,7 +576,7 @@ async function doAdd(p, entIdx = 0) {
   const venue = st.plan.venue
   let all = [...st.plan.items]
   const add = []
-  const notes = []
+  const notes = [...seatNote]
   let hideRoof = false
   let placedCount = 0
   let desc = ''
@@ -787,6 +824,22 @@ function doBays(p) {
   return { ok: true, text: `✓ ${targets.length} khemah politent kini ${n} bay (${20 * n}×40 kaki, ${2 * (n + 1)} batang tiang).` }
 }
 
+function doSeats(p) {
+  const st = useStore.getState()
+  const k = Math.max(2, Math.min(12, p.seats))
+  const isSet = (i) => setMejaSeats(i.type) > 0 || i.type === 'meja-bulat'
+  const sel = st.plan.items.find((i) => i.id === st.selectedId && isSet(i))
+  const ref = p.ents.find((e) => e.type === 'set-meja-bulat')
+  const r = ref ? refFor(p.s, ref) : {}
+  let targets = sel && !r.all ? [sel] : st.plan.items.filter((i) => setMejaSeats(i.type) > 0)
+  if (!sel && r.nth) targets = targets[r.nth - 1] ? [targets[r.nth - 1]] : []
+  if (!targets.length) return { ok: false, text: `Tiada set meja bulat dalam pelan. Cuba "letak 5 set meja bulat dengan ${k} kerusi".` }
+  const update = {}
+  for (const t of targets) update[t.id] = { type: setMejaType(k) }
+  st.applyBatch({ update })
+  return { ok: true, text: `✓ ${targets.length} set meja bulat kini ada ${k} kerusi setiap satu (${targets.length * k} kerusi).` }
+}
+
 /** Jalankan satu arahan. Mengembalikan { ok, text }. */
 export async function runCommand(raw) {
   const text = (raw || '').trim()
@@ -864,6 +917,7 @@ export async function runCommand(raw) {
   if (has(/\b(putar|pusing|rotate|pusingkan|putarkan)\b/)) return doRotate(p)
   if (has(/\b(warna|cat|colour|color)\b/) && !has(/\b(letak|tambah|masukkan|susun|pasang)\b/)) return doColor(p)
   if (has(/\b(alih|pindah|pindahkan|alihkan|gerak|gerakkan|move)\b/)) return doMove(p)
+  if (p.seats && has(/\b(tukar|jadikan|jadi|ubah|tukarkan|tetapkan|kepada|kurangkan|tambah kerusi)\b/) && !has(/\b(letak|masukkan|susun|pasang)\b/)) return doSeats(p)
   if (has(/\b\d+ bays?\b/) && has(/\b(tukar|jadikan|jadi|ubah|tukarkan|set|tetapkan|kepada)\b/)) return doBays(p)
   if (ents.length) return doAdd(p)
   return {

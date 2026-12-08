@@ -97,6 +97,19 @@ const politentEntry = (n) => ({
   build: () => politent(n)
 })
 
+export const SET_MEJA_SEATS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+/** Jenis katalog set meja bulat dengan n kerusi (10 kerusi = 'set-meja-bulat'). */
+export const setMejaType = (n) => (n === 10 ? 'set-meja-bulat' : `set-meja-bulat-${n}`)
+/** Bilangan kerusi bagi jenis set meja bulat, atau 0 jika bukan set meja. */
+export const setMejaSeats = (type) => (type === 'set-meja-bulat' ? 10 : +(/^set-meja-bulat-(\d+)$/.exec(type || '')?.[1] || 0))
+const setMejaEntry = (n) => ({
+  id: setMejaType(n),
+  name: `Set Meja Bulat + ${n} Kerusi`,
+  category: 'Perabot',
+  ...(n !== 10 ? { hidden: true } : {}),
+  build: () => roundTableSet(n)
+})
+
 /** Khemah Arabic: bumbung melengkung cekung dengan puncak & langsir berhias emas; tiang dibiarkan kosong. */
 function arabicTent(w = 6, d = 6, H = 2.5, rise = 2.9) {
   const g = new THREE.Group()
@@ -173,7 +186,8 @@ function roundTable(r = 0.76) {
 
 function roundTableSet(seats = 10) {
   const g = roundTable()
-  const chairR = 1.05
+  // lebih 10 kerusi: tolak sedikit ke luar supaya kerusi tidak berlaga
+  const chairR = 1.05 + Math.max(0, seats - 10) * 0.09
   for (let i = 0; i < seats; i++) {
     const a = (i / seats) * Math.PI * 2
     const c = banquetChair()
@@ -411,7 +425,8 @@ export const BUILTINS = [
   { id: 'kerusi-plastik', name: 'Kerusi Plastik', category: 'Perabot', build: plasticChair },
   { id: 'sofa-vip', name: 'Sofa VIP', category: 'Perabot', build: vipSofa },
   { id: 'meja-bulat', name: 'Meja Bulat 5 kaki', category: 'Perabot', build: () => roundTable() },
-  { id: 'set-meja-bulat', name: 'Set Meja Bulat + 10 Kerusi', category: 'Perabot', build: () => roundTableSet(10) },
+  setMejaEntry(10),
+  ...SET_MEJA_SEATS.filter((n) => n !== 10).map(setMejaEntry),
   { id: 'meja-panjang', name: 'Meja Panjang 6 kaki', category: 'Perabot', build: () => longTable() },
   { id: 'meja-buffet', name: 'Meja Buffet / Katering', category: 'Perabot', build: buffetTable },
 
