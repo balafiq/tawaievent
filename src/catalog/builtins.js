@@ -77,6 +77,7 @@ function politent(bays = 1, bay = FT20, span = FT40, H = 2.6, rise = 2.2) {
   g.add(markRoof(roof))
   const v = valance(L + 0.06, span + 0.06, H + 0.01, 0.3)
   v.userData.valance.poles = poles
+  v.userData.valance.swagGaps = { x: bays, z: 1 } // swag terus dari tiang ke tiang (tiada ikatan di tengah)
   g.add(v)
   return g
 }
