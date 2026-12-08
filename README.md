@@ -19,6 +19,7 @@ ke atas pelan tapak, kemudian susun, putar dan ubah saiz.
 - Buat asal / buat semula, snap grid 0.5 m & putaran 15°
 - **Senarai barang & anggaran kos** (RM/unit) → eksport CSV untuk sebut harga
 - Simpan/buka pelan (`.tawai.json`), autosimpan dalam pelayar, eksport **PNG** & **GLB**
+- **🎥 Rakam video pelan** — kamera bergerak sendiri (pusing 360°, turun dari atas, pandangan tetamu), 720p/1080p, landskap / potret (Status, Reels) / segi empat. Setiap bingkai di-render lalu dikod terus ke **MP4 30 fps** dalam pelayar (WebCodecs + `mp4-muxer`), jadi video tetap lancar walaupun telefon perlahan; pelayar lama menggunakan rakaman masa nyata (MediaRecorder). Video boleh disimpan atau dikongsi terus (WhatsApp dll.)
 - **Muat naik model 3D sendiri** (GLB, GLTF, OBJ, STL, JSON spec) ke *Koleksi Saya* untuk digunakan dalam semua pelan akan datang, dengan pengesanan unit (m/cm/mm/inci/kaki)
 - **Jana model 3D dengan Codex CLI** — tulis penerangan (cth. *"Khemah kanopi 3×3 warna merah putih"*), **atau ambil/pilih gambar barang** (sehingga 3 gambar, penerangan jadi pilihan); pelayan menjalankan `codex exec` yang menghasilkan model 3D dan menyimpannya ke koleksi
 

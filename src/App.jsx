@@ -10,6 +10,7 @@ import UploadDialog from './components/UploadDialog.jsx'
 import GenerateDialog from './components/GenerateDialog.jsx'
 import VenueDialog from './components/VenueDialog.jsx'
 import MapDialog from './components/MapDialog.jsx'
+import VideoDialog from './components/VideoDialog.jsx'
 import ChatPanel, { useChat } from './components/ChatPanel.jsx'
 
 function useShortcuts() {
@@ -182,6 +183,7 @@ export default function App() {
       {dialog === 'generate' && <GenerateDialog />}
       {(dialog === 'venue' || dialog === 'venue-new') && <VenueDialog />}
       {dialog === 'map' && <MapDialog />}
+      {dialog === 'video' && <VideoDialog />}
       <ConfirmBox />
       <Toast />
     </div>

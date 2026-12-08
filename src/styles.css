@@ -285,3 +285,19 @@ kbd { border: 1px solid #d4dbd9; border-bottom-width: 2px; }
 .app.mobile .m-tabs button { font-size: 13px; padding: 0 4px; }
 .app.mobile .row3 { grid-template-columns: 1fr 1fr 1fr; }
 .app.mobile .toast { bottom: calc(46dvh + 16px); max-width: 90vw; text-align: center; }
+
+/* ---------- rakam video ---------- */
+canvas.recording { object-fit: contain; background: #111; }
+.rec-bar { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px; background: rgba(17,24,23,.88); color: #fff; padding: 8px 12px; border-radius: 999px; font-size: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.3); white-space: nowrap; }
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; animation: rec-blink 1s infinite; }
+@keyframes rec-blink { 50% { opacity: .25; } }
+.rec-progress { width: 90px; height: 5px; background: rgba(255,255,255,.25); border-radius: 3px; overflow: hidden; }
+.rec-progress div { height: 100%; background: #fff; transition: width .3s linear; }
+.rec-bar button { border: none; background: rgba(255,255,255,.15); color: #fff; padding: 5px 10px; border-radius: 999px; cursor: pointer; }
+.rec-bar button:hover { background: rgba(255,255,255,.3); }
+.opt-list { display: grid; gap: 6px; }
+.opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+.opt span { font-size: 12px; color: var(--muted); }
+.opt.on { border-color: var(--accent); background: var(--accent-soft); }
+.video-modal .seg { flex-wrap: wrap; }
+.video-preview { width: 100%; max-height: 55vh; background: #111; border-radius: 10px; margin-top: 10px; display: block; }

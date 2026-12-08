@@ -723,6 +723,10 @@ export async function runCommand(raw) {
     st.resetCamera()
     return { ok: true, text: `✓ Saiz tapak ditetapkan ${+w.toFixed(1)} × ${+d.toFixed(1)} m.` }
   }
+  if (has(/\b(video|rakam|rakaman)\b/) && !ents.length) {
+    st.openDialog('video')
+    return { ok: true, text: '🎥 Pilih gaya kamera & tempoh, kemudian tekan “Mula rakam”.' }
+  }
   if (has(/\b(peta|google map|google maps|satelit|map)\b/) && !ents.length) {
     if (has(/\b(buang|padam|hapus|tutup)\b/)) {
       if (!st.plan.underlay) return { ok: false, text: 'Tiada peta tapak dalam pelan.' }

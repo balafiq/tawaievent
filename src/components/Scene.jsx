@@ -6,6 +6,7 @@ import { OrbitControls, PerspectiveCamera, OrthographicCamera, Sky, Grid, Html, 
 import { useStore } from '../store.js'
 import { usePrototype, instantiate, getCatalogEntry } from '../catalog/index.js'
 import { isMobileNow } from '../useMobile.js'
+import { VideoDirector, useVideo } from '../video.js'
 
 const MOBILE = isMobileNow()
 
@@ -191,6 +192,7 @@ function Ground() {
   const venue = useStore((s) => s.plan.venue)
   const view = useStore((s) => s.view)
   const hasMap = useStore((s) => !!s.plan.underlay?.visible)
+  const recording = useVideo((s) => s.phase === 'recording')
   const { width: W, depth: D, ground } = venue
   const tex = useMemo(() => makeGroundTexture(ground), [ground])
   const tileSize = ground === 'jubin' ? 2.4 : 4
@@ -226,13 +228,17 @@ function Ground() {
         infiniteGrid={false}
       />
       <Line points={border} color="#0f766e" lineWidth={3} />
-      <VenueHandles W={W} D={D} />
-      <Html position={[0, 0.05, D / 2 + 1.2]} center zIndexRange={[20, 0]} className="venue-label">
-        ▲ HADAPAN · {W} m
-      </Html>
-      <Html position={[W / 2 + 1.4, 0.05, 0]} center zIndexRange={[20, 0]} className="venue-label">
-        {D} m
-      </Html>
+      {!recording && (
+        <>
+          <VenueHandles W={W} D={D} />
+          <Html position={[0, 0.05, D / 2 + 1.2]} center zIndexRange={[20, 0]} className="venue-label">
+            ▲ HADAPAN · {W} m
+          </Html>
+          <Html position={[W / 2 + 1.4, 0.05, 0]} center zIndexRange={[20, 0]} className="venue-label">
+            {D} m
+          </Html>
+        </>
+      )}
     </group>
   )
 }
@@ -386,9 +392,9 @@ function Items() {
 
 // ---------- kamera & cahaya ----------
 function Bridge() {
-  const { camera, gl, controls, scene } = useThree()
+  const { camera, gl, controls, scene, get } = useThree()
   useEffect(() => {
-    Object.assign(sceneApi, { camera, gl, controls, scene })
+    Object.assign(sceneApi, { camera, gl, controls, scene, get })
   })
   return null
 }
@@ -494,6 +500,7 @@ export default function Scene() {
         {view === '3d' ? <Sky sunPosition={[80, 60, 50]} turbidity={4} rayleigh={0.8} mieCoefficient={0.004} /> : <color attach="background" args={['#dfe7e2']} />}
         <Ground />
         <Items />
+        <VideoDirector />
       </Canvas>
     </div>
   )

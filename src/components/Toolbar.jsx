@@ -120,6 +120,7 @@ export default function Toolbar() {
         <button onClick={() => fileRef.current.click()}>Buka</button>
         <button onClick={savePlan}>Simpan</button>
         <button onClick={screenshot}>🖼 PNG</button>
+        <button onClick={() => st.openDialog('video')} title="Rakam video pusingan 3D pelan">🎥 Video</button>
         <button onClick={exportGlb} title="Eksport keseluruhan susun atur sebagai model 3D">⬇ GLB</button>
       </div>
       <input
