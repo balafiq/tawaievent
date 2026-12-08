@@ -195,12 +195,15 @@ function aroundRect(w, d, make) {
   return g
 }
 
-/** Deretan swag sepanjang satu sisi (satu swag setiap ~6 m, cth. setiap bay politent). */
+/** Bilangan swag pada satu sisi: diikat di tengah sisi, jadi sekurang-kurangnya 2 (satu swag setiap ~10 kaki). */
+const swagCount = (len) => Math.max(2, Math.round(len / 3.05))
+
+/** Deretan swag sepanjang satu sisi, dari ikatan ke ikatan. */
 function swagSide(len, y, material, { sagTop, sagBot, bulge, inset = 0 }) {
   const g = new THREE.Group()
-  const n = Math.max(1, Math.round(len / 6.2))
+  const n = swagCount(len)
   const span = len / n
-  const k = Math.min(1.15, Math.max(0.45, span / 6.1)) // lendutan ikut panjang rentang
+  const k = Math.min(1.2, Math.max(0.5, span / 3.05)) // lendutan ikut panjang rentang
   const geo = swagGeometry(span, sagTop * k, sagBot * k, Math.max(3, Math.round(5 * k)), bulge * k)
   for (let i = 0; i < n; i++) {
     const m = setup(new THREE.Mesh(geo, material))
@@ -239,16 +242,24 @@ export function customValance(p, { layers = 1, c1 = '#ffffff', c2 = '#d4a62a' } 
   const top = p.y - bandH + 0.03
   g.add(aroundRect(p.w + 0.01, p.d + 0.01, (len) => swagSide(len, top, fab(c1), { sagTop: 0.08, sagBot: 0.6, bulge: 0.11 })))
   if (layers === 2) g.add(aroundRect(p.w - 0.03, p.d - 0.03, (len) => swagSide(len, top - 0.02, fab(c2), { sagTop: 0.22, sagBot: 0.85, bulge: 0.07 })))
-  // ikatan kain di setiap bucu
-  for (const sx of [-1, 1])
-    for (const sz of [-1, 1]) {
-      // kain dikumpul & diikat: kon pendek di atas, kon terbalik di bawah
-      const x = sx * (p.w / 2 + 0.02)
-      const z = sz * (p.d / 2 + 0.02)
-      g.add(cyl(0.035, 0.075, 0.12, fab(c1), x, top - 0.02, z, 10))
-      g.add(cyl(0.075, 0.03, 0.16, fab(c1), x, top - 0.16, z, 10))
-      g.add(cyl(0.05, 0.05, 0.035, fab(layers === 2 ? c2 : c1), x, top - 0.085, z, 10))
-    }
+  // ikatan kain: di setiap bucu dan di setiap titik pertemuan swag (cth. tengah sisi)
+  const knot = (x, z) => {
+    const k = new THREE.Group()
+    k.add(cyl(0.035, 0.075, 0.12, fab(c1), 0, top - 0.02, 0, 10))
+    k.add(cyl(0.075, 0.03, 0.16, fab(c1), 0, top - 0.16, 0, 10))
+    k.add(cyl(0.05, 0.05, 0.035, fab(layers === 2 ? c2 : c1), 0, top - 0.085, 0, 10))
+    k.position.set(x, 0, z)
+    return k
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(knot(sx * (p.w / 2 + 0.02), sz * (p.d / 2 + 0.02)))
+  g.add(
+    aroundRect(p.w + 0.04, p.d + 0.04, (len) => {
+      const side = new THREE.Group()
+      const n = swagCount(len)
+      for (let i = 1; i < n; i++) side.add(knot(-len / 2 + (i * len) / n, 0))
+      return side
+    })
+  )
   return g
 }
 
