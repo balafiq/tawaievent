@@ -109,6 +109,10 @@ export default function VenueDialog() {
           </div>
         </div>
 
+        <button type="button" className="btn block map-btn" onClick={() => useStore.getState().openDialog('map')}>
+          🗺 Guna tapak sebenar daripada Google Maps…
+        </button>
+
         <h4 className="sub">Pratetap</h4>
         <div className="chips">
           {VENUE_PRESETS.map((p) => (

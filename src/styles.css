@@ -194,6 +194,22 @@ kbd { border: 1px solid #d4dbd9; border-bottom-width: 2px; }
 .sel-bar button:active { background: rgba(255,255,255,.15); }
 .sel-bar .danger { color: #fca5a5; }
 
+/* ---------- peta tapak sebenar ---------- */
+.steps { margin: 10px 0; padding-left: 20px; line-height: 1.6; font-size: 13.5px; }
+.steps li { margin-bottom: 6px; }
+.calib { position: relative; width: 100%; max-height: 52vh; margin: 8px auto; border-radius: 8px; overflow: hidden; cursor: crosshair; background: #eef2f1; touch-action: manipulation; }
+.calib img, .calib svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; }
+.calib svg { pointer-events: none; }
+.calib-pt { position: absolute; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%; background: #f59e0b; color: #fff; font-weight: 700; font-size: 12px; display: grid; place-items: center; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); pointer-events: none; }
+.calib-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.calib-row .field { flex: 1 1 160px; margin-bottom: 0; }
+.calib-row .unit-seg { margin: 0; }
+.fine { font-size: 11.5px; color: var(--muted); margin: 10px 0 0; }
+.map-btn { margin: 4px 0 10px; }
+.underlay-box { border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 12px 12px; margin-bottom: 12px; background: #fafcfb; }
+.underlay-box h4 { margin-top: 10px; }
+.underlay-box input[type=range] { accent-color: var(--accent); }
+
 /* ---------- chat arahan ---------- */
 .stage { position: relative; min-width: 0; min-height: 0; display: flex; }
 .stage .scene { flex: 1; }

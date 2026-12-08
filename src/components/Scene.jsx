@@ -167,9 +167,30 @@ function makeGroundTexture(kind) {
   return tex
 }
 
+function Underlay() {
+  const u = useStore((s) => s.plan.underlay)
+  const tex = useMemo(() => {
+    if (!u?.src) return null
+    const t = new THREE.TextureLoader().load(u.src, () => invalidateFrame())
+    t.colorSpace = THREE.SRGBColorSpace
+    t.anisotropy = 8
+    return t
+  }, [u?.src])
+  useEffect(() => () => tex?.dispose(), [tex])
+  if (!u || !tex || !u.visible) return null
+  return (
+    <mesh rotation-x={-Math.PI / 2} rotation-z={(u.rot * Math.PI) / 180} position={[u.x, 0.004, u.z]} receiveShadow>
+      <planeGeometry args={[u.w, u.d]} />
+      <meshStandardMaterial map={tex} transparent={u.opacity < 1} opacity={u.opacity} roughness={1} />
+    </mesh>
+  )
+}
+const invalidateFrame = () => sceneApi.invalidate?.()
+
 function Ground() {
   const venue = useStore((s) => s.plan.venue)
   const view = useStore((s) => s.view)
+  const hasMap = useStore((s) => !!s.plan.underlay?.visible)
   const { width: W, depth: D, ground } = venue
   const tex = useMemo(() => makeGroundTexture(ground), [ground])
   const tileSize = ground === 'jubin' ? 2.4 : 4
@@ -189,13 +210,14 @@ function Ground() {
         <planeGeometry args={[W, D]} />
         <meshStandardMaterial map={tex} roughness={0.95} />
       </mesh>
+      <Underlay />
       <Grid
         args={[W, D]}
         position={[0, 0.01, 0]}
         cellSize={1}
         sectionSize={5}
-        cellThickness={0.6}
-        sectionThickness={1.1}
+        cellThickness={hasMap ? 0 : 0.6}
+        sectionThickness={hasMap ? 0.7 : 1.1}
         cellColor={view === '2d' ? '#ffffff' : '#e8f0e0'}
         sectionColor={view === '2d' ? '#ffffff' : '#f4f7f0'}
         fadeDistance={view === '2d' ? 10000 : Math.max(W, D) * 2.2}

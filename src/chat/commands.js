@@ -723,6 +723,23 @@ export async function runCommand(raw) {
     st.resetCamera()
     return { ok: true, text: `✓ Saiz tapak ditetapkan ${+w.toFixed(1)} × ${+d.toFixed(1)} m.` }
   }
+  if (has(/\b(peta|google map|google maps|satelit|map)\b/) && !ents.length) {
+    if (has(/\b(buang|padam|hapus|tutup)\b/)) {
+      if (!st.plan.underlay) return { ok: false, text: 'Tiada peta tapak dalam pelan.' }
+      st.setUnderlay(null)
+      return { ok: true, text: '✓ Peta tapak dibuang.' }
+    }
+    if (st.plan.underlay && has(/\b(sembunyi|hide)\b/)) {
+      st.setUnderlay({ visible: false })
+      return { ok: true, text: '✓ Peta tapak disembunyikan.' }
+    }
+    if (st.plan.underlay && has(/\b(tunjuk|papar|show)\b/)) {
+      st.setUnderlay({ visible: true })
+      return { ok: true, text: '✓ Peta tapak ditunjukkan.' }
+    }
+    st.openDialog('map')
+    return { ok: true, text: 'Dialog "Guna Tapak Sebenar" dibuka — muat naik screenshot Google Maps dan tanda dua titik untuk skala.' }
+  }
   if (has(/\b(buat asal|undo|batalkan|undur)\b/)) {
     if (!st.past.length) return { ok: false, text: 'Tiada apa untuk dibuat asal.' }
     st.undo()

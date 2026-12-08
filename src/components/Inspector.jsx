@@ -139,6 +139,50 @@ function ItemProps({ item }) {
   )
 }
 
+function UnderlayPanel() {
+  const u = useStore((s) => s.plan.underlay)
+  const st = useStore.getState()
+  if (!u)
+    return (
+      <button className="btn block venue-more map-btn" onClick={() => st.openDialog('map')}>
+        🗺 Guna tapak sebenar (Google Maps)…
+      </button>
+    )
+  return (
+    <div className="underlay-box">
+      <h4>
+        Peta tapak
+        <label className="check">
+          <input type="checkbox" checked={u.visible} onChange={(e) => st.setUnderlay({ visible: e.target.checked })} /> tunjuk
+        </label>
+      </h4>
+      <p className="muted">
+        {u.w.toFixed(1)} × {u.d.toFixed(1)} m{u.name ? ` · ${u.name}` : ''}
+      </p>
+      <label className="field">
+        <span>Kelegapan: {Math.round(u.opacity * 100)}%</span>
+        <input type="range" min={0.1} max={1} step={0.05} value={u.opacity} onPointerDown={() => st.record()} onChange={(e) => st.setUnderlay({ opacity: +e.target.value }, { record: false })} />
+      </label>
+      <label className="field">
+        <span>Putar peta: {Math.round(u.rot)}°</span>
+        <input type="range" min={-180} max={180} step={1} value={u.rot} onPointerDown={() => st.record()} onChange={(e) => st.setUnderlay({ rot: +e.target.value }, { record: false })} />
+      </label>
+      <div className="row2">
+        <NumberField label="Anjak X" suffix="m" step={0.5} value={u.x} onCommit={(x) => st.setUnderlay({ x })} />
+        <NumberField label="Anjak Z" suffix="m" step={0.5} value={u.z} onCommit={(z) => st.setUnderlay({ z })} />
+      </div>
+      <div className="actions">
+        <button className="btn" onClick={() => st.openDialog('map')}>
+          Skala semula
+        </button>
+        <button className="btn danger" onClick={() => st.setUnderlay(null)}>
+          Buang peta
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function VenuePanel() {
   const venue = useStore((s) => s.plan.venue)
   const items = useStore((s) => s.plan.items)
@@ -154,6 +198,7 @@ function VenuePanel() {
       <button className="btn block venue-more" onClick={() => useStore.getState().openDialog('venue')}>
         📐 Pratetap saiz & unit kaki…
       </button>
+      <UnderlayPanel />
       <label className="field">
         <span>Permukaan</span>
         <select value={venue.ground} onChange={(e) => setVenue({ ground: e.target.value })}>

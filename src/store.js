@@ -51,7 +51,26 @@ export function normalizePlan(p) {
       color: typeof it.color === 'string' ? it.color : null,
       label: typeof it.label === 'string' ? it.label : ''
     }))
-  return { name: typeof p.name === 'string' ? p.name : base.name, venue, items }
+  return { name: typeof p.name === 'string' ? p.name : base.name, venue, items, underlay: normalizeUnderlay(p.underlay) }
+}
+
+/** Imej peta/pelan tapak sebenar sebagai lapisan bawah (skala dalam meter). */
+export function normalizeUnderlay(u) {
+  if (!u || typeof u !== 'object' || typeof u.src !== 'string' || !u.src.startsWith('data:image/')) return null
+  const w = Number(u.w)
+  const d = Number(u.d)
+  if (!(w > 0 && d > 0)) return null
+  return {
+    src: u.src,
+    w,
+    d,
+    x: Number(u.x) || 0,
+    z: Number(u.z) || 0,
+    rot: Number(u.rot) || 0,
+    opacity: Math.min(1, Math.max(0.1, Number(u.opacity) || 1)),
+    visible: u.visible !== false,
+    name: typeof u.name === 'string' ? u.name.slice(0, 120) : ''
+  }
 }
 
 const snapshot = (s) => s.plan
@@ -106,6 +125,10 @@ export const useStore = create((set, get) => ({
   setVenue(patch, { record = true } = {}) {
     if (record) get().record()
     set((s) => ({ plan: { ...s.plan, venue: { ...s.plan.venue, ...patch } } }))
+  },
+  setUnderlay(u, { record = true } = {}) {
+    if (record) get().record()
+    set((s) => ({ plan: { ...s.plan, underlay: u ? normalizeUnderlay({ ...(s.plan.underlay || {}), ...u }) : null } }))
   },
   addItem(type, x, z, extra = {}) {
     get().record()
@@ -218,8 +241,16 @@ export const useStore = create((set, get) => ({
 
 // Simpan automatik ke localStorage
 let saveTimer
+let warnedQuota = false
 useStore.subscribe((s, prev) => {
   if (s.plan === prev.plan) return
   clearTimeout(saveTimer)
-  saveTimer = setTimeout(() => localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(s.plan)), 300)
+  saveTimer = setTimeout(() => {
+    try {
+      localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(s.plan))
+    } catch {
+      if (!warnedQuota) useStore.getState().notify('Pelan terlalu besar untuk simpan automatik dalam pelayar — guna butang Simpan.', 'error')
+      warnedQuota = true
+    }
+  }, 300)
 })
