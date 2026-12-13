@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { M, mat, box, cyl, sphere, pyramid, valance, frameRect, beam, textTexture, markRoof, group, mesh } from './parts.js'
 
-export const CATEGORIES = ['Khemah', 'Perabot', 'Pentas & Hiasan', 'Booth & Pameran', 'Kenderaan', 'Teknikal', 'Kemudahan']
+export const CATEGORIES = ['Khemah', 'Perabot', 'Pentas & Hiasan', 'Booth & Pameran', 'Kenderaan', 'Sukan & Permainan', 'Teknikal', 'Kemudahan']
 
 export const FT = 0.3048
 const FT10 = 10 * FT
@@ -693,6 +693,242 @@ function stanchions() {
   return g
 }
 
+// ---------- Sukan & Permainan ----------
+
+/** Bahan jaring (grid putih lutsinar). Untuk PlaneGeometry: rx/ry = bilangan petak; ShapeGeometry: 1/saiz petak. */
+function netMat(rx, ry) {
+  const c = document.createElement('canvas')
+  c.width = c.height = 32
+  const ctx = c.getContext('2d')
+  ctx.strokeStyle = '#ffffff'
+  ctx.lineWidth = 3
+  ctx.strokeRect(0, 0, 32, 32)
+  const tex = new THREE.CanvasTexture(c)
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+  tex.repeat.set(rx, ry)
+  tex.anisotropy = 4
+  return new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.9 })
+}
+
+/** Gol bola sepak: tiang & palang putih, jaring condong ke belakang. Mulut gol menghadap +Z. */
+function soccerGoal(w = 5, h = 2, depth = 1.6) {
+  const g = new THREE.Group()
+  const white = mat('#f7f7f7', { tint: true, roughness: 0.35 })
+  const r = 0.05
+  for (const sx of [-1, 1]) {
+    g.add(cyl(r, r, h, white, sx * (w / 2), h / 2, 0, 12))
+    g.add(beam([sx * (w / 2), h, -0.02], [sx * (w / 2), 0.03, -depth], 0.04, M.steel()))
+    g.add(box(0.04, 0.04, depth, M.steel(), sx * (w / 2), 0.02, -depth / 2))
+  }
+  const bar = cyl(r, r, w + 2 * r, white, 0, h, 0, 12)
+  bar.rotation.z = Math.PI / 2
+  g.add(bar, box(w, 0.04, 0.04, M.steel(), 0, 0.02, -depth))
+  const cell = 0.12
+  const slope = Math.hypot(h, depth)
+  const back = mesh(new THREE.PlaneGeometry(w, slope), netMat(w / cell, slope / cell), 0, h / 2, -depth / 2)
+  back.rotation.x = Math.atan2(depth, h)
+  back.castShadow = false
+  g.add(back)
+  const tri = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(0, h), new THREE.Vector2(depth, 0)])
+  for (const sx of [-1, 1]) {
+    const side = mesh(new THREE.ShapeGeometry(tri), netMat(1 / cell, 1 / cell), sx * (w / 2), 0, 0)
+    side.rotation.y = Math.PI / 2
+    side.castShadow = false
+    g.add(side)
+  }
+  return g
+}
+
+/** Padang bola sepak mini dengan garisan dan dua gol. Panjang padang mengikut lebar tapak (paksi X). */
+function soccerPitch(L = 36, W = 18) {
+  const g = new THREE.Group()
+  g.rotation.y = Math.PI / 2
+  g.add(box(W + 1, 0.01, L + 1, mat('#4f9a3e', { tint: true, roughness: 1 }), 0, 0.005, 0))
+  // jalur rumput gelap/cerah
+  const stripe = mat('#468c37', { roughness: 1 })
+  for (let i = 0; i < 8; i += 2) g.add(box(W, 0.004, L / 8, stripe, 0, 0.012, -L / 2 + (i + 0.5) * (L / 8)))
+  const line = mat('#ffffff', { roughness: 0.8 })
+  const t = 0.1
+  const y = 0.016
+  const ln = (w, d, x, z) => g.add(box(w, 0.006, d, line, x, y, z))
+  ln(W + t, t, 0, -L / 2)
+  ln(W + t, t, 0, L / 2)
+  ln(t, L, -W / 2, 0)
+  ln(t, L, W / 2, 0)
+  ln(W, t, 0, 0)
+  const ring = mesh(new THREE.RingGeometry(3 - t / 2, 3 + t / 2, 64), line, 0, y, 0)
+  ring.rotation.x = -Math.PI / 2
+  const spot = mesh(new THREE.CircleGeometry(0.15, 20), line, 0, y, 0)
+  spot.rotation.x = -Math.PI / 2
+  g.add(ring, spot)
+  const pa = { w: Math.min(W * 0.6, 16), d: Math.min(L * 0.13, 6) }
+  const ga = { w: Math.min(W * 0.3, 8), d: Math.min(L * 0.05, 2.2) }
+  for (const sz of [-1, 1]) {
+    const e = sz * (L / 2)
+    ln(pa.w, t, 0, e - sz * pa.d)
+    ln(t, pa.d, -pa.w / 2, e - sz * pa.d / 2)
+    ln(t, pa.d, pa.w / 2, e - sz * pa.d / 2)
+    ln(ga.w, t, 0, e - sz * ga.d)
+    ln(t, ga.d, -ga.w / 2, e - sz * ga.d / 2)
+    ln(t, ga.d, ga.w / 2, e - sz * ga.d / 2)
+    const ps = mesh(new THREE.CircleGeometry(0.12, 16), line, 0, y, e - sz * pa.d * 0.75)
+    ps.rotation.x = -Math.PI / 2
+    g.add(ps)
+    const goal = soccerGoal(Math.min(5, W * 0.25), 2)
+    goal.position.z = e
+    goal.rotation.y = sz > 0 ? Math.PI : 0 // mulut gol menghadap ke tengah padang
+    g.add(goal)
+  }
+  return group(g)
+}
+
+let ballTex = null
+function soccerBall(r = 0.11) {
+  if (!ballTex) {
+    const c = document.createElement('canvas')
+    c.width = 512
+    c.height = 256
+    const ctx = c.getContext('2d')
+    ctx.fillStyle = '#fafafa'
+    ctx.fillRect(0, 0, 512, 256)
+    ctx.fillStyle = '#1b1b1b'
+    const P = (1 + Math.sqrt(5)) / 2
+    const vs = []
+    for (const a of [-1, 1]) for (const b of [-P, P]) vs.push([0, a, b], [a, b, 0], [b, 0, a])
+    for (const [x, y, z] of vs) {
+      const n = Math.hypot(x, y, z)
+      const lon = Math.atan2(z, x)
+      const lat = Math.asin(y / n)
+      const cx = ((lon + Math.PI) / (2 * Math.PI)) * 512
+      const cy = ((Math.PI / 2 - lat) / Math.PI) * 256
+      const rr = 0.3
+      for (const dx of [-512, 0, 512]) {
+        ctx.beginPath()
+        for (let k = 0; k < 5; k++) {
+          const a = (k / 5) * Math.PI * 2 - Math.PI / 2
+          const px = cx + dx + (Math.cos(a) * rr * 512) / (2 * Math.PI) / Math.max(0.25, Math.cos(lat))
+          const py = cy + (Math.sin(a) * rr * 256) / Math.PI
+          k ? ctx.lineTo(px, py) : ctx.moveTo(px, py)
+        }
+        ctx.fill()
+      }
+    }
+    ballTex = new THREE.CanvasTexture(c)
+    ballTex.colorSpace = THREE.SRGBColorSpace
+  }
+  return group(mesh(new THREE.SphereGeometry(r, 28, 20), mat('#ffffff', { roughness: 0.45, map: ballTex }), 0, r, 0))
+}
+
+function trafficCone(h = 0.5) {
+  const g = new THREE.Group()
+  const orange = mat('#ff6d00', { tint: true, roughness: 0.5 })
+  const base = 0.03
+  const rb = 0.13
+  const rt = 0.025
+  g.add(box(0.34, base, 0.34, orange, 0, base / 2, 0))
+  g.add(cyl(rt, rb, h, orange, 0, base + h / 2, 0, 24))
+  const rAt = (y) => rb - ((rb - rt) * (y - base)) / h
+  const y0 = base + h * 0.5
+  const y1 = y0 + h * 0.16
+  g.add(cyl(rAt(y1) + 0.004, rAt(y0) + 0.004, y1 - y0, mat('#ffffff', { roughness: 0.4 }), 0, (y0 + y1) / 2, 0, 24, true))
+  return g
+}
+
+/** Lorong boling kelapa: lorong tanah, 10 botol (pin) di hujung belakang, kelapa di garisan mula (+Z). */
+function coconutBowling(L = 10, W = 1.8) {
+  const g = new THREE.Group()
+  g.add(box(W, 0.02, L, mat('#c49a6c', { tint: true, roughness: 1 }), 0, 0.01, 0))
+  const white = mat('#ffffff', { roughness: 0.8 })
+  for (const sx of [-1, 1]) g.add(box(0.06, 0.006, L, white, sx * (W / 2 - 0.03), 0.023, 0))
+  g.add(box(W, 0.006, 0.06, white, 0, 0.023, L / 2 - 1.2))
+  const bottle = mat('#eef1f3', { roughness: 0.15, metalness: 0.05 })
+  const red = mat('#d32f2f', { roughness: 0.5 })
+  const cap = mat('#ffffff', { roughness: 0.5 })
+  const zApex = -L / 2 + 1.2
+  for (let k = 0; k < 4; k++)
+    for (let i = 0; i <= k; i++) {
+      const x = (i - k / 2) * 0.17
+      const z = zApex - k * 0.16
+      g.add(cyl(0.045, 0.045, 0.2, bottle, x, 0.12, z, 14))
+      g.add(cyl(0.047, 0.047, 0.045, red, x, 0.15, z, 14))
+      g.add(cyl(0.016, 0.045, 0.07, bottle, x, 0.255, z, 14))
+      g.add(cyl(0.017, 0.017, 0.025, cap, x, 0.3, z, 10))
+    }
+  const coconut = sphere(0.12, mat('#8c9a2e', { roughness: 0.8 }), 0.2, 0.13, L / 2 - 0.7, 16)
+  coconut.scale.set(1, 0.92, 1.12)
+  g.add(coconut)
+  return g
+}
+
+/** Tali bendera segi tiga (bunting) antara dua tiang. */
+function bunting(span = 8, H = 3) {
+  const g = new THREE.Group()
+  for (const sx of [-1, 1]) {
+    g.add(cyl(0.03, 0.035, H, M.steel(), sx * (span / 2), H / 2, 0, 10))
+    g.add(cyl(0.18, 0.2, 0.04, M.darkSteel(), sx * (span / 2), 0.02, 0, 16))
+  }
+  const top = H - 0.12
+  const sag = Math.min(0.6, span * 0.07)
+  const yAt = (x) => top - sag * (1 - ((2 * x) / span) ** 2)
+  const pts = []
+  for (let i = 0; i <= 24; i++) {
+    const x = -span / 2 + (i / 24) * span
+    pts.push(new THREE.Vector3(x, yAt(x), 0))
+  }
+  g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.008, 5), mat('#f2f2f2', { roughness: 0.8 })))
+  const colors = ['#e53935', '#fdd835', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa']
+  const fw = 0.26
+  const tri = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-fw / 2, 0), new THREE.Vector2(fw / 2, 0), new THREE.Vector2(0, -0.32)]))
+  const n = Math.floor((span - 0.3) / 0.36)
+  for (let i = 0; i < n; i++) {
+    const x = -((n - 1) * 0.36) / 2 + i * 0.36
+    const f = mesh(tri, mat(colors[i % colors.length], { roughness: 0.8, side: THREE.DoubleSide }), x, yAt(x), 0)
+    f.rotation.z = Math.atan(((8 * sag) / (span * span)) * x) // ikut cerun tali
+    f.castShadow = false
+    g.add(f)
+  }
+  return g
+}
+
+/** Figura peserta (berjersi, saiz kanak-kanak/remaja ~1.45 m). Warna utama = jersi (& tudung). */
+function participant({ hijab = false } = {}) {
+  const g = new THREE.Group()
+  const skin = mat('#e2b48c', { roughness: 0.7 })
+  const jersey = mat(hijab ? '#e0709a' : '#f5c518', { tint: true, roughness: 0.6 })
+  const pants = mat(hijab ? '#c75b86' : '#1d1d1f', { roughness: 0.7 })
+  const trim = mat(hijab ? '#ffffff' : '#1d1d1f', { roughness: 0.6 })
+  const shoe = mat(hijab ? '#f5f5f5' : '#202020', { roughness: 0.5 })
+  const eye = mat('#2b1a10', { roughness: 0.4 })
+  for (const sx of [-1, 1]) {
+    g.add(cyl(0.075, 0.065, 0.6, pants, sx * 0.095, 0.36, 0, 14))
+    g.add(box(0.012, 0.56, 0.02, trim, sx * 0.165, 0.36, 0)) // jalur seluar
+    g.add(box(0.12, 0.08, 0.24, shoe, sx * 0.095, 0.04, 0.03))
+    const arm = cyl(0.055, 0.048, 0.46, jersey, sx * 0.245, 0.89, 0, 12)
+    arm.rotation.z = sx * 0.15
+    g.add(arm, sphere(0.05, skin, sx * 0.28, 0.64, 0, 10))
+  }
+  const torso = cyl(0.19, 0.17, 0.5, jersey, 0, 0.9, 0, 18)
+  torso.scale.z = 0.72
+  g.add(torso, box(0.3, 0.05, 0.01, trim, 0, 0.98, 0.128)) // jalur dada
+  g.add(cyl(0.055, 0.055, 0.07, skin, 0, 1.18, 0, 10))
+  const head = 0.15
+  const hy = 1.33
+  g.add(sphere(head, skin, 0, hy, 0, 22))
+  for (const sx of [-1, 1]) g.add(sphere(0.02, eye, sx * 0.05, hy + 0.005, head - 0.012, 8))
+  if (hijab) {
+    const cloth = mat('#e88fb2', { tint: true, roughness: 0.85 })
+    // tudung: sfera lebih besar dianjak ke belakang — bahagian depan kepala (muka) kekal terdedah
+    g.add(sphere(0.175, cloth, 0, hy + 0.02, -0.045, 24), cyl(0.12, 0.27, 0.24, cloth, 0, hy - 0.2, -0.02, 20))
+  } else {
+    const black = mat('#141414', { roughness: 0.6 })
+    g.add(cyl(head - 0.005, head - 0.005, 0.1, black, 0, hy + 0.12, -0.005, 22)) // songkok
+    const hair = sphere(head + 0.008, black, 0, hy + 0.035, -0.02, 18)
+    hair.scale.set(1, 0.75, 0.97)
+    g.add(hair)
+  }
+  return g
+}
+
 // ---------- Senarai katalog ----------
 
 export const BUILTINS = [
@@ -726,6 +962,15 @@ export const BUILTINS = [
 
   { id: 'van-bergerak', name: 'Van Kaunter Bergerak', category: 'Kenderaan', build: mobileVan },
   { id: 'lori-bomba', name: 'Lori Bomba', category: 'Kenderaan', build: fireTruck },
+
+  { id: 'padang-bola-sepak', name: 'Padang Bola Sepak Mini 36×18 m', category: 'Sukan & Permainan', build: () => soccerPitch() },
+  { id: 'gol-bola-sepak', name: 'Gol Bola Sepak 5×2 m', category: 'Sukan & Permainan', build: () => soccerGoal() },
+  { id: 'bola-sepak', name: 'Bola Sepak', category: 'Sukan & Permainan', build: () => soccerBall() },
+  { id: 'kon', name: 'Kon Latihan', category: 'Sukan & Permainan', build: () => trafficCone() },
+  { id: 'boling-kelapa', name: 'Lorong Boling Kelapa', category: 'Sukan & Permainan', build: () => coconutBowling() },
+  { id: 'peserta', name: 'Peserta (Jersi & Songkok)', category: 'Sukan & Permainan', build: () => participant() },
+  { id: 'peserta-tudung', name: 'Peserta (Bertudung)', category: 'Sukan & Permainan', build: () => participant({ hijab: true }) },
+  { id: 'bunting', name: 'Bendera Bunting 8 m', category: 'Pentas & Hiasan', build: () => bunting() },
 
   { id: 'speaker', name: 'Speaker + Tripod', category: 'Teknikal', build: speaker },
   { id: 'skrin-led', name: 'Skrin LED 4×2.25 m', category: 'Teknikal', build: () => ledScreen() },

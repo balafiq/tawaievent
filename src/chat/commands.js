@@ -49,6 +49,14 @@ const ALIASES = [
   ['booth-pameran', ['booth pameran', 'both pameran', 'booth exhibition', 'booth', 'booths', 'gerai pameran', 'petak pameran', 'reruai pameran', 'reruai', 'gerai', 'pameran']],
   ['van-bergerak', ['van kaunter bergerak', 'van bergerak', 'kaunter bergerak', 'kaunter mudah alih', 'van kaunter', 'mobile van', 'van']],
   ['lori-bomba', ['lori bomba', 'trak bomba', 'jentera bomba', 'kereta bomba', 'fire truck', 'fire engine', 'bomba']],
+  ['padang-bola-sepak', ['padang bola sepak', 'padang bola', 'padang futsal', 'gelanggang bola', 'padang mini', 'football field', 'padang']],
+  ['gol-bola-sepak', ['gol bola sepak', 'tiang gol', 'pintu gol', 'goal post', 'jaring gol', 'gawang', 'gol']],
+  ['bola-sepak', ['bola sepak', 'football', 'bola']],
+  ['kon', ['kon latihan', 'kon oren', 'kon trafik', 'traffic cone', 'cone', 'kon']],
+  ['boling-kelapa', ['lorong boling kelapa', 'boling kelapa', 'bowling kelapa', 'boling botol', 'boling']],
+  ['peserta-tudung', ['peserta bertudung', 'pemain bertudung', 'peserta perempuan', 'pemain perempuan', 'budak perempuan', 'murid perempuan', 'perempuan']],
+  ['peserta', ['peserta lelaki', 'pemain lelaki', 'budak lelaki', 'murid lelaki', 'peserta', 'pemain', 'murid', 'atlet']],
+  ['bunting', ['bendera bunting', 'bendera segi tiga', 'bendera kecil', 'tali bendera', 'bunting', 'bendera']],
   ['tandas', ['tandas mudah alih', 'tandas', 'toilet']],
   ['tiang-q', ['tiang q', 'tiang barisan', 'stanchion', 'tiang']]
 ]
@@ -78,7 +86,7 @@ const COLORS = {
 
 const SEATING = new Set(['kerusi-banquet', 'kerusi-plastik', 'sofa-vip'])
 const FOCAL_ORDER = ['pentas', 'pelamin', 'skrin-led', 'rostrum', 'backdrop']
-const FLOOR = new Set(['karpet-merah'])
+const FLOOR = new Set(['karpet-merah', 'padang-bola-sepak'])
 
 const isTent = (type) => type?.startsWith('khemah') || (getCatalogEntry(type)?.category || '') === 'Khemah'
 const nameOf = (type) => getCatalogEntry(type)?.name || type
@@ -92,6 +100,9 @@ function spacing(type) {
   if (type === 'meja-panjang' || type === 'meja-buffet') return { gu: 0.6, gv: 1.2, margin: 0.4, gapTarget: 1.2 }
   if (isTent(type)) return { gu: 1, gv: 1, margin: 0, gapTarget: 1 }
   if (type === 'booth-pameran') return { gu: 0, gv: 2.5, margin: 0.3, gapTarget: 1.5 }
+  if (type === 'peserta' || type === 'peserta-tudung') return { gu: 0.5, gv: 0.7, margin: 0.3, gapTarget: 0.8 }
+  if (type === 'kon' || type === 'bola-sepak') return { gu: 1.5, gv: 1.5, margin: 0.3, gapTarget: 1 }
+  if (type === 'boling-kelapa') return { gu: 1, gv: 2, margin: 0.5, gapTarget: 1 }
   if (type === 'van-bergerak' || type === 'lori-bomba') return { gu: 1.2, gv: 2, margin: 0.5, gapTarget: 2 }
   if (FLOOR.has(type)) return { gu: 0.5, gv: 0, margin: 0, gapTarget: 0 }
   return { gu: 0.5, gv: 0.5, margin: 0.3, gapTarget: 0.5 }
