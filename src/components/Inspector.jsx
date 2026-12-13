@@ -97,7 +97,7 @@ function ItemProps({ item }) {
   const { updateItem, removeItem, duplicateItem, arrayItem } = useStore.getState()
   const [lock, setLock] = useState(true)
   const base = proto?.size || { w: 1, d: 1, h: 1 }
-  const [arr, setArr] = useState({ rows: 3, cols: 5, gx: 0.15, gz: 0.6 })
+  const [arr, setArr] = useState({ rows: 3, cols: 5, gx: 0.15, gz: 0.6, h: 'right', v: 'front' })
 
   const setDim = (axis, meters) => {
     const key = { w: 'sx', d: 'sz', h: 'sy' }[axis]
@@ -209,11 +209,35 @@ function ItemProps({ item }) {
           <NumberField label="Jarak antara lajur" suffix="m" step={0.05} min={0} value={arr.gx} onCommit={(gx) => setArr({ ...arr, gx })} />
           <NumberField label="Jarak antara baris" suffix="m" step={0.05} min={0} value={arr.gz} onCommit={(gz) => setArr({ ...arr, gz })} />
         </div>
+        {arr.cols > 1 && (
+          <>
+            <label className="array-dir-label">Lajur berulang ke arah</label>
+            <div className="seg array-dir">
+              {[['left', '⬅ Kiri'], ['center', '↔ Tengah'], ['right', 'Kanan ➡']].map(([k, t]) => (
+                <button key={k} className={arr.h === k ? 'on' : ''} onClick={() => setArr({ ...arr, h: k })}>{t}</button>
+              ))}
+            </div>
+          </>
+        )}
+        {arr.rows > 1 && (
+          <>
+            <label className="array-dir-label">Baris berulang ke arah</label>
+            <div className="seg array-dir">
+              {[['back', '⬆ Belakang'], ['center', '↕ Tengah'], ['front', 'Depan ⬇']].map(([k, t]) => (
+                <button key={k} className={arr.v === k ? 'on' : ''} onClick={() => setArr({ ...arr, v: k })}>{t}</button>
+              ))}
+            </div>
+          </>
+        )}
+        {total > 1 && Math.round(item.rot) % 360 !== 0 && (
+          <p className="muted">Arah ikut barang yang telah diputar {Math.round(item.rot)}° — kanan/kiri barang, bukan skrin.</p>
+        )}
+        {total > 1 && <ArrayPreview rows={arr.rows} cols={arr.cols} h={arr.h} v={arr.v} />}
         <button
           className="btn primary block"
           disabled={total < 2}
           onClick={() => {
-            arrayItem(item.id, arr.rows, arr.cols, w + arr.gx, d + arr.gz)
+            arrayItem(item.id, arr.rows, arr.cols, w + arr.gx, d + arr.gz, { h: arr.h, v: arr.v })
             useStore.getState().notify(`${total - 1} salinan ditambah`)
           }}
         >
@@ -221,6 +245,22 @@ function ItemProps({ item }) {
         </button>
       </details>
       <p className="keys">Pintasan: <kbd>R</kbd> putar 15° · <kbd>Del</kbd> padam · <kbd>Ctrl</kbd>+<kbd>D</kbd> salin · anak panah alih · <kbd>Alt</kbd> semasa seret = tanpa snap</p>
+    </div>
+  )
+}
+
+/** Lakaran kecil susunan: petak oren = barang asal. */
+function ArrayPreview({ rows, cols, h, v }) {
+  const R = Math.min(rows, 6)
+  const C = Math.min(cols, 10)
+  // kedudukan barang asal dalam grid (selepas dipotong untuk paparan)
+  const oc = h === 'left' ? C - 1 : h === 'center' ? Math.floor((C - 1) / 2) : 0
+  const or = v === 'back' ? R - 1 : v === 'center' ? Math.floor((R - 1) / 2) : 0
+  return (
+    <div className="array-preview" style={{ gridTemplateColumns: `repeat(${C}, 1fr)` }} title="Oren = barang asal">
+      {Array.from({ length: R * C }, (_, i) => (
+        <span key={i} className={Math.floor(i / C) === or && i % C === oc ? 'orig' : ''} />
+      ))}
     </div>
   )
 }

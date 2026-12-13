@@ -245,7 +245,7 @@ export const useStore = create((rawSet, get) => {
     set((s) => ({ plan: { ...s.plan, items: [...s.plan.items, copy] }, selectedId: copy.id }))
   },
   /** Gandakan barang dalam grid (baris × lajur) — berguna untuk menyusun kerusi/meja. */
-  arrayItem(id, rows, cols, dx, dz) {
+  arrayItem(id, rows, cols, dx, dz, { h = 'right', v = 'front' } = {}) {
     const it = get().plan.items.find((i) => i.id === id)
     if (!it) return
     rows = Math.max(1, Math.min(100, Math.round(rows)))
@@ -254,16 +254,22 @@ export const useStore = create((rawSet, get) => {
     const a = (it.rot * Math.PI) / 180
     const cos = Math.cos(a)
     const sin = Math.sin(a)
+    // arah susunan dalam paksi tempatan barang: lajur ke kanan (+x) / kiri (-x) / tengah,
+    // baris ke depan (+z) / belakang (-z) / tengah. "Tengah" = susunan berpusat pada barang asal.
+    const offX = (c) => (h === 'left' ? -c : h === 'center' ? c - (cols - 1) / 2 : c) * dx
+    const offZ = (r) => (v === 'back' ? -r : v === 'center' ? r - (rows - 1) / 2 : r) * dz
+    const at = (r, c) => {
+      const lx = offX(c)
+      const lz = offZ(r)
+      return { x: it.x + lx * cos + lz * sin, z: it.z - lx * sin + lz * cos }
+    }
     const copies = []
     for (let r = 0; r < rows; r++)
-      for (let c = 0; c < cols; c++) {
-        if (!r && !c) continue
-        // offset dalam paksi tempatan barang (lajur = kanan/x, baris = belakang/z)
-        const lx = c * dx
-        const lz = r * dz
-        copies.push({ ...it, id: uid(), x: it.x + lx * cos + lz * sin, z: it.z - lx * sin + lz * cos })
-      }
-    set((s) => ({ plan: { ...s.plan, items: [...s.plan.items, ...copies] } }))
+      for (let c = 0; c < cols; c++) if (r || c) copies.push({ ...it, id: uid(), ...at(r, c) })
+    const first = at(0, 0) // barang asal mengambil petak pertama (berubah hanya jika "tengah")
+    set((s) => ({
+      plan: { ...s.plan, items: [...s.plan.items.map((i) => (i.id === id ? { ...i, ...first } : i)), ...copies] },
+    }))
   },
   clearItems() {
     get().record()

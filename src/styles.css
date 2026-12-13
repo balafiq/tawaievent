@@ -370,3 +370,8 @@ canvas.recording { object-fit: contain; background: #111; }
 @media (max-width: 760px) {
   .multi-chip { top: 54px; font-size: 12px; max-width: calc(100% - 20px); }
 }
+.array-dir-label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
+.array-dir button { flex: 1; padding: 5px 0; font-size: 12px; min-width: 0; }
+.array-preview { display: grid; gap: 3px; margin: 10px auto 10px; max-width: 220px; }
+.array-preview span { aspect-ratio: 1.6; border-radius: 3px; background: #d5dfdc; }
+.array-preview span.orig { background: var(--accent2, #f28c28); box-shadow: 0 0 0 1.5px #c46a12 inset; }
