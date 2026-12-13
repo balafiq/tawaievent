@@ -173,11 +173,7 @@ function ItemProps({ item }) {
         <NumberField label="Dalam" suffix="m" min={0.05} value={+d.toFixed(3)} onCommit={(v) => setDim('d', v)} />
         <NumberField label="Tinggi" suffix="m" min={0.05} value={+(base.h * item.sy).toFixed(3)} onCommit={(v) => setDim('h', v)} />
       </div>
-      {(item.sx !== 1 || item.sy !== 1 || item.sz !== 1) && (
-        <button className="link" onClick={() => updateItem(item.id, { sx: 1, sy: 1, sz: 1 })}>
-          Set semula saiz asal
-        </button>
-      )}
+      <ScaleBar item={item} />
 
       {proto?.hasTint && (
         <>
@@ -423,6 +419,53 @@ function SeatPanel({ item }) {
             Gabung jadi set {Math.max(2, Math.min(12, looseIds.length + n))} kerusi
           </button>
         </div>
+      )}
+    </div>
+  )
+}
+
+const SCALE_PRESETS = [50, 75, 100, 125, 150, 200]
+const clampS = (v) => +Math.min(10, Math.max(0.1, v)).toFixed(4)
+
+/** Besar/kecil pantas: −/+ 10%, peratus pratetap, saiz asal, dan guna pada semua barang sejenis. */
+function ScaleBar({ item }) {
+  const sameType = useStore((s) => s.plan.items.filter((i) => i.type === item.type).length)
+  const uniform = Math.abs(item.sx - item.sy) < 1e-3 && Math.abs(item.sx - item.sz) < 1e-3
+  const pct = Math.round(item.sx * 100)
+  const st = useStore.getState()
+  const mul = (k) => st.updateItem(item.id, { sx: clampS(item.sx * k), sy: clampS(item.sy * k), sz: clampS(item.sz * k) })
+  const setPct = (p) => st.updateItem(item.id, { sx: p / 100, sy: p / 100, sz: p / 100 })
+  const applyAll = () => {
+    const update = {}
+    for (const it of st.plan.items) if (it.type === item.type) update[it.id] = { sx: item.sx, sy: item.sy, sz: item.sz }
+    st.applyBatch({ update })
+  }
+  return (
+    <div className="scale-bar">
+      <div className="scale-row">
+        <button type="button" className="btn scale-btn" title="Kecilkan 10%" onClick={() => mul(1 / 1.1)}>
+          −
+        </button>
+        <div className="scale-val">
+          <b>{uniform ? `${pct}%` : 'Diregang'}</b>
+          <small>{uniform ? 'daripada saiz asal' : `lebar ${Math.round(item.sx * 100)}% · dalam ${Math.round(item.sz * 100)}% · tinggi ${Math.round(item.sy * 100)}%`}</small>
+        </div>
+        <button type="button" className="btn scale-btn" title="Besarkan 10%" onClick={() => mul(1.1)}>
+          +
+        </button>
+      </div>
+      <div className="seg scale-seg">
+        {SCALE_PRESETS.map((p) => (
+          <button key={p} type="button" className={uniform && pct === p ? 'on' : ''} onClick={() => setPct(p)}>
+            {p === 100 ? 'Asal' : `${p}%`}
+          </button>
+        ))}
+      </div>
+      <small className="muted">Atau seret pemegang pada pelan: bucu = besar/kecil sama rata, bulatan di sisi = regang lebar/panjang.</small>
+      {sameType > 1 && (
+        <button className="link" onClick={applyAll}>
+          Guna saiz ini pada semua {sameType} barang jenis ini
+        </button>
       )}
     </div>
   )

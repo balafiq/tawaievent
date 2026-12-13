@@ -569,6 +569,8 @@ function help() {
       '• letak 6 booth pameran sebaris · letak lori bomba di belakang · letak van bergerak sebelah pintu gerbang',
       '• khemah 1 untuk bomba, khemah 2 untuk askar · namakan pentas Pentas Utama',
       '• nomborkan semua khemah · letak 10 kerusi bawah khemah askar · buang nama khemah 1',
+      '• besarkan pentas 20% · kecilkan khemah 2 separuh · besarkan semua booth 1.5 kali',
+      '• jadikan pentas 10 x 5 m · saiz asal pentas',
       '• padam semua kerusi · padam kerusi bawah khemah arabic',
       '• saiz tapak 60 x 40 (atau 200 x 120 kaki)',
       '• berapa kerusi · tunjuk 2D · sembunyi bumbung · buat asal'
@@ -990,6 +992,63 @@ function doNumber(p) {
   return { ok: true, text: `✓ ${list.length} ${labelOf(ent.type)} dinomborkan: ${word} 1 hingga ${word} ${list.length}. Tukar nama dengan "${base.toLowerCase()} 1 untuk …".` }
 }
 
+// ---------------------------------------------------------------- besar / kecil
+
+const SCALE_VERB = /\b(besarkan|kecilkan|perbesar|perbesarkan|perkecil|perkecilkan|gandakan|skala|saiz asal|ubah saiz|tukar saiz|kembalikan saiz|resize)\b/
+const clampScale = (v) => +Math.min(10, Math.max(0.1, v)).toFixed(4)
+
+/** "besarkan pentas 20%", "kecilkan khemah 2 separuh", "besarkan semua booth 1.5 kali", "jadikan pentas 10 x 5 m", "saiz asal pentas". */
+async function doScale(p) {
+  const st = useStore.getState()
+  const { s, ents } = p
+  const ent = ents[0]
+  let targets
+  if (ent) {
+    // "khemah 2" (bukan "2%", "2 kali", "2 m") = khemah yang ke-2
+    const nth = s.slice(ent.end).match(/^\s*(\d+)\b(?!\s*(?:%|peratus|kali|x\b|m\b|meter|kaki|ft))/)
+    const list = st.plan.items.filter((i) => matchesItem(i, ent.type))
+    targets = nth && !/\bsemua\b/.test(s) ? (list[+nth[1] - 1] ? [list[+nth[1] - 1]] : []) : pickItems(s, ent)
+  } else targets = st.plan.items.filter((i) => i.id === st.selectedId)
+  if (!targets.length) return { ok: false, text: 'Barang mana yang hendak diubah saiz? Cth. "besarkan pentas 20%", atau pilih barang dahulu.' }
+
+  const update = {}
+  let desc
+  const dims = s.match(/(\d+(?:\.\d+)?) x (\d+(?:\.\d+)?)\s*(m|meter|kaki|ft)?\b/)
+  if (/\b(saiz asal|kembalikan saiz|asal)\b/.test(s) && !/\d/.test(s.replace(/ke#\d+/g, ''))) {
+    for (const t of targets) update[t.id] = { sx: 1, sy: 1, sz: 1 }
+    desc = 'dikembalikan ke saiz asal'
+  } else if (dims) {
+    const f = /kaki|ft/.test(dims[3] || '') ? FT : 1
+    const w = +dims[1] * f
+    const d = +dims[2] * f
+    for (const t of targets) {
+      const size = await sizeOf(t.type)
+      update[t.id] = { sx: clampScale(w / size.w), sz: clampScale(d / size.d) }
+    }
+    desc = `dijadikan ${+w.toFixed(2)} × ${+d.toFixed(2)} m`
+  } else {
+    const grow = /\b(besarkan|perbesar|perbesarkan|gandakan|besar)\b/.test(s)
+    const shrink = /\b(kecilkan|perkecil|perkecilkan|kecil)\b/.test(s)
+    const pct = s.match(/(\d+(?:\.\d+)?)\s*(?:%|peratus|percent)/)
+    const times = s.match(/(\d+(?:\.\d+)?)\s*(?:kali|x)\b(?!\s*\d)/)
+    const absolute = pct && /\b(jadi|jadikan|kepada|ke|pada|saiz|skala)\s+\d/.test(s)
+    let k = null
+    let abs = null
+    if (absolute) abs = +pct[1] / 100
+    else if (pct) k = shrink ? 1 - +pct[1] / 100 : 1 + +pct[1] / 100
+    else if (times) k = shrink ? 1 / +times[1] : +times[1]
+    else if (/\b(separuh|setengah|half)\b/.test(s)) k = 0.5
+    else if (/\bgandakan\b/.test(s)) k = 2
+    else k = shrink && !grow ? 0.8 : 1.25
+    if (k !== null && k <= 0) return { ok: false, text: 'Tidak boleh mengecilkan sebanyak itu.' }
+    for (const t of targets) update[t.id] = abs !== null ? { sx: clampScale(abs), sy: clampScale(abs), sz: clampScale(abs) } : { sx: clampScale(t.sx * k), sy: clampScale(t.sy * k), sz: clampScale(t.sz * k) }
+    const first = update[targets[0].id]
+    desc = abs !== null ? `dijadikan ${Math.round(abs * 100)}% saiz asal` : `${k >= 1 ? 'dibesarkan' : 'dikecilkan'} ${Math.round(Math.abs(k - 1) * 100)}%${targets.length === 1 && Math.abs(first.sx - first.sz) < 1e-3 ? ` (kini ${Math.round(first.sx * 100)}% saiz asal)` : ''}`
+  }
+  st.applyBatch({ update })
+  return { ok: true, text: `✓ ${targets.length > 1 ? targets.length + ' ' + nameOf(targets[0].type) : itemName(targets[0])} ${desc}.` }
+}
+
 function doSeats(p) {
   const st = useStore.getState()
   const k = p.seats < 2 ? 0 : Math.min(12, p.seats)
@@ -1087,6 +1146,7 @@ export async function runCommand(raw) {
     return doName(text)
   if (has(/\b(berapa|kira|jumlah|senarai|ada apa)\b/)) return { ok: true, text: countSummary(ents[0]?.type) }
   if (has(/\b(scallop|langsir|lapis|lapisan|layer)\b/) || (has(/\b(balut|tutup|kain|bungkus)\b/) && has(/\b(kaki|tiang)\b/))) return doScallop(p)
+  if ((has(SCALE_VERB) || (has(/\b(saiz|jadikan|ubah|tukar)\b/) && has(/\d x \d|\d+\s*(?:%|peratus)/) && ents.length)) && !has(/\b(letak|tambah|susun|masukkan|pasang)\b/)) return doScale(p)
   if (has(/\b(padam|buang|hapus|delete|remove|keluarkan|kosongkan)\b/)) return doRemove(p)
   if (has(/\b(putar|pusing|rotate|pusingkan|putarkan)\b/)) return doRotate(p)
   if (has(/\b(warna|cat|colour|color)\b/) && !has(/\b(letak|tambah|masukkan|susun|pasang)\b/)) return doColor(p)

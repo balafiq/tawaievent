@@ -343,3 +343,11 @@ canvas.recording { object-fit: contain; background: #111; }
 .seat-loose { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding: 8px; border-radius: 8px; background: #fff7e6; border: 1px solid #f3d9a4; }
 .seat-loose .btn { align-self: flex-start; padding: 5px 10px; font-size: 13px; }
 .seat-seg button:first-child { flex: 1.8; }
+/* ---------- besar/kecil ---------- */
+.scale-bar { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.scale-row { display: flex; align-items: center; gap: 8px; }
+.scale-btn { width: 44px; height: 40px; padding: 0; font-size: 22px; line-height: 1; flex: none; }
+.scale-val { flex: 1; text-align: center; display: flex; flex-direction: column; }
+.scale-val b { font-size: 17px; }
+.scale-val small { font-size: 11px; color: var(--muted); }
+.scale-seg button { flex: 1; padding: 5px 0; font-size: 12px; min-width: 0; }

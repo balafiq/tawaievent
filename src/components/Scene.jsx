@@ -65,7 +65,9 @@ function beginDrag(e, mode, item) {
     cz: item.z,
     sx: ev.clientX,
     sy: ev.clientY,
-    moved: false
+    moved: false,
+    scale: { sx: item.sx, sy: item.sy, sz: item.sz },
+    local: toLocal(p, item)
   }
   if (sceneApi.controls) sceneApi.controls.enabled = false
   window.addEventListener('pointermove', onDragMove)
@@ -82,6 +84,18 @@ function beginVenueDrag(e, axes) {
   window.addEventListener('pointerup', onDragEnd, { once: true })
   window.addEventListener('pointercancel', onDragEnd, { once: true })
 }
+
+/** Koordinat titik tanah dalam rangka tempatan barang (paksi lebar u, paksi dalam v). */
+function toLocal(p, item) {
+  const a = item.rot * D2R
+  const dx = p.x - item.x
+  const dz = p.z - item.z
+  return { u: dx * Math.cos(a) - dz * Math.sin(a), v: dx * Math.sin(a) + dz * Math.cos(a) }
+}
+
+export const SCALE_MIN = 0.1
+export const SCALE_MAX = 10
+const clampScale = (v) => +Math.min(SCALE_MAX, Math.max(SCALE_MIN, v)).toFixed(4)
 
 export const VENUE_MIN = 5
 export const VENUE_MAX = 500
@@ -104,6 +118,21 @@ function onDragMove(ev) {
     if (drag.axes.includes('x')) patch.width = size(p.x)
     if (drag.axes.includes('z')) patch.depth = size(p.z)
     setVenue(patch, { record: false })
+  } else if (drag.mode.startsWith('scale')) {
+    // bucu: besar/kecil sama rata · sisi: regang lebar (u) atau dalam (v) sahaja
+    const item = { x: drag.cx, z: drag.cz, rot: drag.startRot }
+    const l = toLocal(p, item)
+    const s0 = drag.scale
+    const st = (k) => (snap && !ev.altKey ? Math.max(0.05, snapTo(k, 0.05)) : k)
+    if (drag.mode === 'scale') {
+      const k0 = Math.hypot(drag.local.u, drag.local.v)
+      const k = st((Math.hypot(l.u, l.v) / Math.max(0.05, k0)) * s0.sx) / s0.sx
+      updateItem(drag.id, { sx: clampScale(s0.sx * k), sy: clampScale(s0.sy * k), sz: clampScale(s0.sz * k) }, { record: false })
+    } else if (drag.mode === 'scale-u') {
+      updateItem(drag.id, { sx: clampScale(st((Math.abs(l.u) / Math.max(0.05, Math.abs(drag.local.u))) * s0.sx)) }, { record: false })
+    } else {
+      updateItem(drag.id, { sz: clampScale(st((Math.abs(l.v) / Math.max(0.05, Math.abs(drag.local.v))) * s0.sz)) }, { record: false })
+    }
   } else if (drag.mode === 'move') {
     let x = p.x + drag.offX
     let z = p.z + drag.offZ
@@ -285,6 +314,45 @@ function VenueHandles({ W, D }) {
 }
 
 // ---------- barang ----------
+// pemegang sentiasa kelihatan di atas barang (depthTest off) dan didahulukan semasa klik
+const handleMat = new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true })
+const handleEdge = new THREE.MeshBasicMaterial({ color: '#f59e0b', depthTest: false, transparent: true })
+const isHandleHit = (e) => e.intersections?.some((h) => h.object.userData.handle)
+/** Pemegang ubah saiz: 4 bucu (sama rata) + 4 sisi (regang satu paksi). */
+function ScaleHandles({ w, d, item }) {
+  const view = useStore((s) => s.view)
+  const r = Math.min(0.32, Math.max(0.14, Math.max(w, d) * 0.06)) * (view === '2d' ? 1.2 : 1)
+  const x = w / 2 + 0.08
+  const z = d / 2 + 0.08
+  const start = (mode) => (e) => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    beginDrag(e, mode, useStore.getState().plan.items.find((i) => i.id === item.id))
+  }
+  const cursor = (c) => ({ onPointerOver: () => (document.body.style.cursor = c), onPointerOut: () => (document.body.style.cursor = '') })
+  const corners = [[-x, -z], [x, -z], [x, z], [-x, z]]
+  const sides = [[x, 0, 'scale-u'], [-x, 0, 'scale-u'], [0, z, 'scale-v'], [0, -z, 'scale-v']]
+  return (
+    <group>
+      {corners.map(([cx, cz], i) => (
+        <group key={'c' + i} position={[cx, 0.06, cz]}>
+          <mesh material={handleEdge} renderOrder={998} userData={{ handle: 'scale' }} onPointerDown={start('scale')} {...cursor('nwse-resize')}>
+            <boxGeometry args={[r * 1.35, 0.06, r * 1.35]} />
+          </mesh>
+          <mesh material={handleMat} renderOrder={999} position-y={0.02} raycast={noRaycast}>
+            <boxGeometry args={[r, 0.07, r]} />
+          </mesh>
+        </group>
+      ))}
+      {sides.map(([cx, cz, mode], i) => (
+        <mesh key={'s' + i} position={[cx, 0.06, cz]} material={handleEdge} renderOrder={998} userData={{ handle: mode }} onPointerDown={start(mode)} {...cursor(mode === 'scale-u' ? 'ew-resize' : 'ns-resize')}>
+          <cylinderGeometry args={[r * 0.6, r * 0.6, 0.07, 16]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
 function Selection({ w, d, h, item }) {
   const name = getCatalogEntry(item.type)?.name || item.type
   const pts = useMemo(() => {
@@ -315,6 +383,7 @@ function Selection({ w, d, h, item }) {
         <sphereGeometry args={[0.18, 16, 12]} />
         <meshBasicMaterial color="#f59e0b" />
       </mesh>
+      <ScaleHandles w={w} d={d} item={item} />
       <Html position={[0, h + 0.4, 0]} center zIndexRange={[30, 0]} className="item-label" style={{ pointerEvents: 'none' }}>
         <b>{item.label?.trim() ? `${item.label.trim()} · ${name}` : name}</b>
         <span>
@@ -417,6 +486,7 @@ const Item = memo(function Item({ item, selected }) {
 
   const onDown = (e) => {
     if (e.button !== 0) return
+    if (isHandleHit(e)) return // biar pemegang ubah saiz menerima klik ini
     e.stopPropagation()
     useStore.getState().select(item.id)
     beginDrag(e, 'move', item)
