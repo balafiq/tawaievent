@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { M, mat, box, cyl, sphere, pyramid, valance, frameRect, beam, textTexture, markRoof, group, mesh } from './parts.js'
 
-export const CATEGORIES = ['Khemah', 'Perabot', 'Pentas & Hiasan', 'Teknikal', 'Kemudahan']
+export const CATEGORIES = ['Khemah', 'Perabot', 'Pentas & Hiasan', 'Booth & Pameran', 'Kenderaan', 'Teknikal', 'Kemudahan']
 
 export const FT = 0.3048
 const FT10 = 10 * FT
@@ -80,6 +80,290 @@ function politent(bays = 1, bay = FT20, span = FT40, H = 2.6, rise = 2.2) {
   v.userData.valance.poles = poles
   v.userData.valance.swagGaps = { x: bays, z: 0 } // swag terus dari tiang ke tiang, tiada di hujung
   g.add(v)
+  return g
+}
+
+// ---------- Kenderaan & booth ----------
+
+/** Lekatan (decal) lut sinar daripada kanvas: draw(ctx, w, h). */
+function decal(w, h, draw, pxPerM = 180) {
+  const c = document.createElement('canvas')
+  c.width = Math.min(2048, Math.round(w * pxPerM))
+  c.height = Math.min(1024, Math.round(h * pxPerM))
+  draw(c.getContext('2d'), c.width, c.height)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 4
+  return new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.45, metalness: 0.1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })
+}
+
+/**
+ * Satah decal pada kedua-dua sisi kenderaan (x = ±x). draw(ctx, w, h, X) melukis grafik; X(f) menukar
+ * kedudukan mendatar (0 = belakang, 1 = hadapan) kepada piksel. Grafik dicerminkan antara sisi
+ * (hadapan sentiasa ke arah kepala kenderaan) tetapi tulisan kekal boleh dibaca.
+ */
+function sidePlanes(w, h, z, y, x, draw) {
+  const g = new THREE.Group()
+  for (const sx of [-1, 1]) {
+    // sisi -x: hadapan (+z) di kanan tekstur; sisi +x: hadapan di kiri
+    const material = decal(w, h, (ctx, cw, ch) => draw(ctx, cw, ch, (f) => (sx < 0 ? f : 1 - f) * cw))
+    const m = mesh(new THREE.PlaneGeometry(w, h), material, sx * x, y, z)
+    m.rotation.y = sx * Math.PI / 2
+    m.castShadow = false
+    g.add(m)
+  }
+  return g
+}
+
+function wheel(r, wdt, x, y, z, hub = M.steel()) {
+  const g = new THREE.Group()
+  const t = cyl(r, r, wdt, mat('#16181b', { roughness: 0.9 }), 0, 0, 0, 24)
+  const h = cyl(r * 0.55, r * 0.55, wdt + 0.02, hub, 0, 0, 0, 16)
+  g.add(t, h)
+  g.rotation.z = Math.PI / 2
+  g.position.set(x, y, z)
+  return g
+}
+
+/** Profil sisi (u = ke hadapan, y) diekstrud selebar W, berpusat pada x = 0. */
+function profileBody(pts, W, material, bevel = 0.05) {
+  const shape = new THREE.Shape(pts.map(([u, y]) => new THREE.Vector2(u, y)))
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: W - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 8 })
+  geo.rotateY(-Math.PI / 2)
+  geo.translate(W / 2 - bevel, 0, 0)
+  geo.computeVertexNormals()
+  return mesh(geo, material)
+}
+
+/** Cermin condong dari titik a ke b dalam satah (z, y). */
+function slantGlass(a, b, wdt, material, out = 0.03) {
+  const dz = b[0] - a[0], dy = b[1] - a[1]
+  const len = Math.hypot(dz, dy)
+  const m = box(wdt, len, 0.02, material)
+  const nz = dy / len, ny = -dz / len
+  m.position.set(0, (a[1] + b[1]) / 2 + ny * out, (a[0] + b[0]) / 2 + nz * out)
+  m.rotation.x = Math.atan2(dz, dy)
+  return m
+}
+
+const GLASS = () => mat('#1d2733', { roughness: 0.12, metalness: 0.6 })
+
+/** Van kaunter bergerak (bumbung tinggi), badan hitam dengan jalur kuning & perak. */
+function mobileVan() {
+  const L = 5.9, W = 2.05, y0 = 0.42, top = 2.55
+  const g = new THREE.Group()
+  const body = mat('#15171a', { tint: true, roughness: 0.35, metalness: 0.45 })
+  const hoodA = [2.25, 1.3], wsTop = [1.32, 2.28]
+  g.add(profileBody([[-L / 2, y0], [L / 2, y0], [L / 2, 0.95], [2.82, 1.16], hoodA, wsTop, [1.08, top], [-L / 2 + 0.05, top], [-L / 2, top - 0.05]], W, body))
+  g.add(slantGlass(hoodA, wsTop, W - 0.3, GLASS()))
+  // tingkap pintu pemandu/penumpang
+  for (const sx of [-1, 1]) g.add(box(0.02, 0.5, 0.55, GLASS(), sx * (W / 2 + 0.005), 1.78, 1.22))
+  // grafik sisi: tingkap penumpang, jalur kuning & perak, tulisan
+  const sideW = 4.05, sideH = top - y0 - 0.08
+  const livery = (ctx, w, h, F) => {
+    const X = (z) => F((z + L / 2) / sideW)
+    const Y = (y) => h - ((y - y0) / sideH) * h
+    ctx.fillStyle = '#1d2733'
+    for (const [a, b] of [[-2.65, -1.75], [-1.65, -0.6], [-0.5, 0.75]]) ctx.fillRect(Math.min(X(a), X(b)), Y(2.22), Math.abs(X(b) - X(a)), Y(1.62) - Y(2.22))
+    const band = (pts, color) => {
+      ctx.fillStyle = color
+      ctx.beginPath()
+      pts.forEach(([z, y], i) => (i ? ctx.lineTo(X(z), Y(y)) : ctx.moveTo(X(z), Y(y))))
+      ctx.closePath()
+      ctx.fill()
+    }
+    band([[-2.95, 0.5], [-2.1, 0.5], [0.2, 1.55], [-0.4, 1.55]], '#f5c400')
+    band([[-1.8, 0.5], [-1.45, 0.5], [0.75, 1.5], [0.45, 1.5]], '#c9ced6')
+    band([[-0.6, 0.5], [0.3, 0.5], [1.05, 0.95], [1.05, 1.3]], '#f5c400')
+    band([[-2.95, 2.25], [-2.3, 2.25], [-1.6, 2.5], [-2.95, 2.5]], '#f5c400')
+    band([[0.2, 2.3], [1.05, 2.3], [1.05, 2.45], [0.4, 2.45]], '#f5c400')
+    ctx.fillStyle = '#ffffff'
+    ctx.font = `italic bold ${Math.round(h * 0.085)}px Arial, sans-serif`
+    ctx.textBaseline = 'middle'
+    ctx.textAlign = 'center'
+    ctx.fillText('KAUNTER BERGERAK', X(-1.35), Y(2.37))
+    ctx.font = `italic bold ${Math.round(h * 0.11)}px Arial, sans-serif`
+    ctx.fillText('SEDIA MEMBANTU', X(-0.55), Y(1.05))
+  }
+  g.add(sidePlanes(sideW, sideH, -L / 2 + sideW / 2, y0 + sideH / 2 + 0.02, W / 2 + 0.012, livery))
+  // hadapan: gril, lampu, bampar
+  g.add(box(1.3, 0.3, 0.05, M.black(), 0, 0.82, L / 2 + 0.03))
+  g.add(box(1.32, 0.04, 0.06, M.steel(), 0, 0.98, L / 2 + 0.03))
+  for (const sx of [-1, 1]) g.add(box(0.32, 0.14, 0.06, mat('#eef3f8', { emissive: '#cfe2ff', emissiveIntensity: 0.35, roughness: 0.2 }), sx * 0.8, 1.0, L / 2 + 0.0))
+  g.add(box(W + 0.02, 0.24, 0.16, mat('#2a2d31', { roughness: 0.7 }), 0, 0.5, L / 2 + 0.02))
+  g.add(box(W + 0.02, 0.22, 0.14, mat('#2a2d31', { roughness: 0.7 }), 0, 0.5, -L / 2 - 0.02))
+  // belakang: tingkap pintu & lampu
+  for (const sx of [-1, 1]) {
+    g.add(box(0.72, 0.5, 0.02, GLASS(), sx * 0.45, 1.95, -L / 2 - 0.01))
+    g.add(box(0.12, 0.4, 0.04, mat('#b3121b', { emissive: '#7a0a10', emissiveIntensity: 0.4 }), sx * (W / 2 - 0.1), 1.2, -L / 2 - 0.01))
+    // cermin sisi
+    g.add(box(0.06, 0.24, 0.16, body, sx * (W / 2 + 0.2), 1.75, 1.6))
+    g.add(box(0.22, 0.03, 0.03, body, sx * (W / 2 + 0.1), 1.7, 1.6))
+  }
+  // rak bumbung & lampu bar
+  const rack = new THREE.Group()
+  for (const sx of [-1, 1]) rack.add(box(0.04, 0.05, 3.6, M.steel(), sx * 0.85, top + 0.1, -0.7))
+  for (const z of [-2.4, -1.2, 0, 1.0]) rack.add(box(1.74, 0.04, 0.04, M.steel(), 0, top + 0.1, z))
+  rack.add(box(1.6, 0.11, 0.22, mat('#e8edf2', { emissive: '#ffffff', emissiveIntensity: 0.25, roughness: 0.3 }), 0, top + 0.16, 1.0))
+  rack.add(box(0.7, 0.22, 0.8, mat('#d9dde2', { roughness: 0.5 }), 0, top + 0.11, -2.2))
+  g.add(rack)
+  // roda
+  for (const sx of [-1, 1]) for (const z of [1.95, -1.8]) g.add(wheel(0.36, 0.24, sx * (W / 2 - 0.1), 0.36, z))
+  return g
+}
+
+/** Lori bomba: kabin berkembar, badan berpintu gulung, jalur kuning, siren & meriam air. */
+function fireTruck() {
+  const W = 2.3, Lb = 7.2
+  const g = new THREE.Group()
+  const red = mat('#c8102e', { tint: true, roughness: 0.35, metalness: 0.35 })
+  const white = mat('#f2f2f0', { roughness: 0.5 })
+  const fz = Lb / 2
+  // casis
+  g.add(box(1.1, 0.3, Lb - 0.6, M.black(), 0, 0.62, 0))
+  // kabin (berkembar 4 pintu)
+  const cabB = 1.55, cabF = fz - 0.05
+  g.add(profileBody([[cabB, 0.78], [cabF, 0.78], [cabF, 1.65], [cabF - 0.08, 2.45], [cabF - 0.25, 2.72], [cabB, 2.72]], W, red, 0.06))
+  g.add(slantGlass([cabF + 0.005, 1.68], [cabF - 0.075, 2.42], W - 0.25, GLASS(), 0.03))
+  for (const sx of [-1, 1]) {
+    g.add(box(0.02, 0.55, 0.75, GLASS(), sx * (W / 2 + 0.005), 2.05, cabF - 0.55))
+    g.add(box(0.02, 0.5, 0.7, GLASS(), sx * (W / 2 + 0.005), 2.07, cabB + 0.5))
+    g.add(box(0.06, 0.32, 0.18, M.black(), sx * (W / 2 + 0.22), 2.0, cabF - 0.2))
+    g.add(box(0.25, 0.03, 0.03, M.black(), sx * (W / 2 + 0.1), 1.95, cabF - 0.2))
+    g.add(box(0.03, 0.03, 1.6, M.black(), sx * (W / 2 + 0.01), 1.32, (cabB + cabF) / 2))
+  }
+  // hadapan
+  g.add(box(W + 0.04, 0.3, 0.2, white, 0, 0.6, fz + 0.04))
+  g.add(box(1.2, 0.45, 0.04, mat('#2b2f34', { roughness: 0.5, metalness: 0.4 }), 0, 1.15, fz + 0.02))
+  for (const sx of [-1, 1]) g.add(box(0.36, 0.2, 0.05, mat('#eef3f8', { emissive: '#cfe2ff', emissiveIntensity: 0.35, roughness: 0.2 }), sx * 0.85, 1.05, fz + 0.01))
+  // lampu siren
+  const bar = new THREE.Group()
+  bar.add(box(1.5, 0.06, 0.3, M.black(), 0, 2.78, cabF - 0.45))
+  for (const [x, c] of [[-0.5, '#ff2d2d'], [0, '#ffffff'], [0.5, '#ff2d2d']]) bar.add(box(0.46, 0.14, 0.26, mat(c, { emissive: c, emissiveIntensity: 0.6, roughness: 0.2, opacity: 0.9 }), x, 2.88, cabF - 0.45))
+  g.add(bar)
+  // badan: tangki & petak peralatan
+  const bodyB = -fz, bodyF = 1.45, bodyL = bodyF - bodyB, bodyZ = (bodyF + bodyB) / 2
+  g.add(box(W, 1.85, bodyL, red, 0, 0.92 + 1.85 / 2, bodyZ))
+  const shutter = (ctx, w, h) => {
+    ctx.fillStyle = '#e9ebee'
+    ctx.fillRect(0, 0, w, h)
+    ctx.strokeStyle = '#b8bec6'
+    ctx.lineWidth = 2
+    for (let y = 6; y < h; y += 9) {
+      ctx.beginPath()
+      ctx.moveTo(0, y)
+      ctx.lineTo(w, y)
+      ctx.stroke()
+    }
+    ctx.fillStyle = '#9aa1a9'
+    ctx.fillRect(w * 0.3, h - 14, w * 0.4, 8)
+  }
+  const panels = [[bodyF - 0.6, 0.95], [bodyF - 1.75, 1.15], [bodyF - 2.95, 1.05], [bodyF - 4.05, 0.95]]
+  for (const [z, len] of panels) g.add(sidePlanes(len, 1.45, z, 1.78, W / 2 + 0.01, shutter))
+  // jalur kuning, tulisan BOMBA
+  const stripe = (ctx, w, h, X) => {
+    ctx.fillStyle = '#f7c31a'
+    ctx.fillRect(0, h * 0.55, w, h * 0.3)
+    ctx.beginPath()
+    ctx.moveTo(X(0.12), h * 0.55)
+    ctx.lineTo(X(0.3), h * 0.05)
+    ctx.lineTo(X(0.36), h * 0.05)
+    ctx.lineTo(X(0.2), h * 0.55)
+    ctx.fill()
+    ctx.fillRect(Math.min(X(0.3), X(0.5)), h * 0.05, Math.abs(X(0.5) - X(0.3)), h * 0.16)
+  }
+  g.add(sidePlanes(Lb - 0.3, 0.5, 0.05, 1.32, W / 2 + 0.02, stripe))
+  const word = (ctx, w, h) => {
+    ctx.fillStyle = '#ffffff'
+    ctx.font = `bold ${Math.round(h * 0.8)}px Arial, sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('BOMBA', w / 2, h / 2)
+  }
+  g.add(sidePlanes(1.2, 0.32, cabB + 0.95, 1.55, W / 2 + 0.03, word))
+  // atas: pagar, meriam air, gelendong hos
+  const topY = 2.77
+  for (const sx of [-1, 1]) {
+    g.add(box(0.035, 0.035, bodyL - 0.4, M.steel(), sx * (W / 2 - 0.08), topY + 0.25, bodyZ))
+    for (let i = 0; i < 6; i++) g.add(box(0.03, 0.25, 0.03, M.steel(), sx * (W / 2 - 0.08), topY + 0.125, bodyB + 0.3 + i * ((bodyL - 0.6) / 5)))
+  }
+  const mon = new THREE.Group()
+  mon.add(cyl(0.12, 0.16, 0.35, red, 0, 0.18, 0, 12))
+  mon.add(cyl(0.07, 0.07, 0.3, red, 0, 0.45, 0, 10))
+  const nozzle = cyl(0.045, 0.07, 0.7, red, 0, 0, 0, 10)
+  nozzle.rotation.x = Math.PI / 2 - 0.5
+  nozzle.position.set(0, 0.7, 0.28)
+  mon.add(nozzle)
+  mon.position.set(0, topY, bodyF - 0.5)
+  g.add(mon)
+  g.add(box(0.9, 0.06, 1.4, M.darkSteel(), 0, topY + 0.03, bodyB + 1.5))
+  // belakang: tangga & lampu
+  for (let i = 0; i < 6; i++) g.add(box(0.5, 0.03, 0.05, M.steel(), 0.55, 1.0 + i * 0.3, bodyB - 0.04))
+  for (const sx of [-1, 1]) g.add(box(0.03, 1.75, 0.04, M.steel(), 0.55 + sx * 0.25, 1.85, bodyB - 0.04))
+  for (const sx of [-1, 1]) g.add(box(0.16, 0.3, 0.04, mat('#b3121b', { emissive: '#7a0a10', emissiveIntensity: 0.4 }), sx * (W / 2 - 0.12), 1.15, bodyB - 0.02))
+  g.add(box(W, 0.12, 0.25, M.darkSteel(), 0, 0.62, bodyB - 0.05))
+  // roda: hadapan tunggal, belakang berkembar
+  for (const sx of [-1, 1]) {
+    g.add(wheel(0.48, 0.3, sx * (W / 2 - 0.14), 0.48, 2.55))
+    g.add(wheel(0.48, 0.28, sx * (W / 2 - 0.15), 0.48, -1.6))
+    g.add(wheel(0.48, 0.28, sx * (W / 2 - 0.45), 0.48, -1.6))
+  }
+  return g
+}
+
+function foldingChair(seat) {
+  const g = new THREE.Group()
+  const leg = M.steel()
+  for (const sx of [-1, 1]) {
+    g.add(beam([sx * 0.2, 0, 0.22], [sx * 0.2, 0.46, -0.12], 0.022, leg))
+    g.add(beam([sx * 0.2, 0, -0.2], [sx * 0.2, 0.92, -0.2], 0.022, leg))
+  }
+  const s = box(0.42, 0.03, 0.4, seat, 0, 0.46, 0.02)
+  g.add(s, box(0.42, 0.24, 0.03, seat, 0, 0.78, -0.21))
+  return g
+}
+
+/** Booth pameran 3×3 m (shell scheme): dinding putih, tiang & fasia berwarna, kaunter, 2 kerusi lipat. */
+function exhibitionBooth(w = 3, d = 3, H = 2.5) {
+  const g = new THREE.Group()
+  const accent = mat('#1d4ed8', { tint: true, roughness: 0.55 })
+  const wall = mat('#fbfbfa', { roughness: 0.9 })
+  const alu = mat('#d5d9de', { roughness: 0.3, metalness: 0.7 })
+  g.add(box(w, 0.06, d, mat('#8d9299', { roughness: 0.95 }), 0, 0.03, 0))
+  // dinding belakang & sisi + tiang aluminium
+  g.add(box(w, H, 0.03, wall, 0, H / 2 + 0.06, -d / 2 + 0.015))
+  for (const sx of [-1, 1]) g.add(box(0.03, H, d, wall, sx * (w / 2 - 0.015), H / 2 + 0.06, 0))
+  for (let i = 0; i <= 3; i++) {
+    const t = -w / 2 + (i * w) / 3
+    g.add(box(0.05, H, 0.05, alu, t, H / 2 + 0.06, -d / 2 + 0.02))
+    for (const sx of [-1, 1]) g.add(box(0.05, H, 0.05, alu, sx * (w / 2 - 0.02), H / 2 + 0.06, -d / 2 + (i * d) / 3))
+  }
+  g.add(frameRect(w - 0.04, d - 0.04, H + 0.06, 0.05, alu))
+  // tiang hadapan berwarna & menara putih
+  for (const sx of [-1, 1]) {
+    g.add(box(0.45, H + 0.15, 0.14, accent, sx * (w / 2 - 0.2), (H + 0.15) / 2 + 0.06, d / 2 - 0.07))
+    g.add(box(0.3, H - 0.25, 0.3, wall, sx * (w / 2 + 0.17), (H - 0.25) / 2 + 0.06, d / 2 - 0.25))
+  }
+  // fasia nama syarikat
+  g.add(box(w, 0.32, 0.06, accent, 0, H - 0.1, d / 2 - 0.05))
+  const nameTex = textTexture('NAMA SYARIKAT', { bg: '#ffffff', fg: '#1f2937', border: null, font: 'bold 120px Arial, sans-serif', w: 1024, h: 180 })
+  const plate = new THREE.MeshStandardMaterial({ map: nameTex, roughness: 0.6 })
+  g.add(mesh(new THREE.PlaneGeometry(1.5, 0.24), plate, 0, H - 0.1, d / 2 - 0.015))
+  // papan tajuk atas
+  const head = textTexture('PAMERAN', { bg: '#14307a', fg: '#ffffff', border: '#38bdf8', font: 'bold 150px Arial, sans-serif', w: 1024, h: 220 })
+  const headMat = new THREE.MeshStandardMaterial({ map: head, roughness: 0.6 })
+  const hb = mesh(new THREE.BoxGeometry(2.4, 0.5, 0.06), [accent, accent, accent, accent, headMat, headMat], 0, H + 0.4, -d / 2 + 0.4)
+  g.add(hb)
+  for (const sx of [-1, 1]) g.add(box(0.04, 0.3, 0.04, alu, sx * 1.0, H + 0.12, -d / 2 + 0.4))
+  // kaunter & kerusi
+  g.add(box(1.0, 0.9, 0.5, wall, 0.55, 0.51, 0.55))
+  g.add(box(1.04, 0.04, 0.54, mat('#9aa1a9', { roughness: 0.5 }), 0.55, 0.98, 0.55))
+  const seat = mat('#d32f2f', { roughness: 0.6 })
+  for (const x of [-0.75, -0.2]) {
+    const c = foldingChair(seat)
+    c.position.set(x, 0.06, -0.55)
+    g.add(c)
+  }
   return g
 }
 
@@ -437,6 +721,11 @@ export const BUILTINS = [
   { id: 'karpet-merah', name: 'Karpet Merah 1.2×8 m', category: 'Pentas & Hiasan', build: () => redCarpet() },
   { id: 'pasu-pokok', name: 'Pasu Pokok Hiasan', category: 'Pentas & Hiasan', build: plantPot },
   { id: 'rostrum', name: 'Rostrum', category: 'Pentas & Hiasan', build: rostrum },
+
+  { id: 'booth-pameran', name: 'Booth Pameran 3×3 m', category: 'Booth & Pameran', nominal: { w: 3, d: 3 }, build: () => exhibitionBooth() },
+
+  { id: 'van-bergerak', name: 'Van Kaunter Bergerak', category: 'Kenderaan', build: mobileVan },
+  { id: 'lori-bomba', name: 'Lori Bomba', category: 'Kenderaan', build: fireTruck },
 
   { id: 'speaker', name: 'Speaker + Tripod', category: 'Teknikal', build: speaker },
   { id: 'skrin-led', name: 'Skrin LED 4×2.25 m', category: 'Teknikal', build: () => ledScreen() },

@@ -10,6 +10,8 @@ ke atas pelan tapak, kemudian susun, putar dan ubah saiz.
   - Khemah: **Piramid** 20×20 kaki & kanopi 10×10 kaki, **Arabic** 20×20 kaki, **Politent** 40 kaki lebar dengan **1–8 bay** (setiap bay 20 kaki; tiang hanya pada rangka bay: 1 bay = 4 kaki, 2 bay = 6 kaki, 3 bay = 8 kaki) — pilih dalam Sifat atau chat *"letak khemah politent 3 bay"*
   - Perabot: kerusi banquet, kerusi plastik, sofa VIP, meja bulat, **set meja bulat dengan 2–12 kerusi** mengelilingi meja (klik mana-mana meja bulat → "Kerusi mengelilingi meja": Tiada atau 2–12; kerusi berasingan di sekeliling meja boleh digabung jadi set dengan satu klik; atau chat *"letak 5 set meja dengan 6 kerusi"*, *"tukar set meja jadi 8 kerusi"*), meja panjang, meja buffet
   - Pentas & hiasan: pentas 8×4 m dengan tangga, pelamin, **pintu gerbang** "Selamat Datang", backdrop, karpet merah, pasu pokok, rostrum
+  - Booth   - Teknikal & kemudahan: pameran: **booth pameran 3×3 m** (shell scheme: dinding putih, tiang & fasia berwarna, papan nama, kaunter, 2 kerusi lipat) — cth. *"letak 6 booth pameran sebaris"*
+  - Kenderaan: **van kaunter bergerak** (hitam berjalur kuning, rak bumbung) & **lori bomba** (kabin berkembar, pintu gulung, siren, meriam air) — cth. *"letak lori bomba di belakang"*
   - Teknikal & kemudahan: speaker, skrin LED, kipas misting, genset, tandas mudah alih, tiang Q
 - **Seret & lepas** dari katalog ke pelan; seret barang untuk alih, seret gelang oren untuk putar
 - **Pelan 2D** (pandangan atas, berskala meter) dan **paparan 3D** bebas

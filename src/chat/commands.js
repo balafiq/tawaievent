@@ -46,6 +46,9 @@ const ALIASES = [
   ['skrin-led', ['skrin led', 'skrin', 'led screen', 'screen', 'led']],
   ['kipas-misting', ['kipas misting', 'kipas', 'misting fan', 'misting']],
   ['genset', ['generator set', 'generator', 'genset', 'janakuasa']],
+  ['booth-pameran', ['booth pameran', 'both pameran', 'booth exhibition', 'booth', 'booths', 'gerai pameran', 'petak pameran', 'reruai pameran', 'reruai', 'gerai', 'pameran']],
+  ['van-bergerak', ['van kaunter bergerak', 'van bergerak', 'kaunter bergerak', 'kaunter mudah alih', 'van kaunter', 'mobile van', 'van']],
+  ['lori-bomba', ['lori bomba', 'trak bomba', 'jentera bomba', 'kereta bomba', 'fire truck', 'fire engine', 'bomba']],
   ['tandas', ['tandas mudah alih', 'tandas', 'toilet']],
   ['tiang-q', ['tiang q', 'tiang barisan', 'stanchion', 'tiang']]
 ]
@@ -86,6 +89,8 @@ function spacing(type) {
   if (type === 'meja-bulat') return { gu: 1.1, gv: 1.1, margin: 0.4, gapTarget: 1.2 }
   if (type === 'meja-panjang' || type === 'meja-buffet') return { gu: 0.6, gv: 1.2, margin: 0.4, gapTarget: 1.2 }
   if (isTent(type)) return { gu: 1, gv: 1, margin: 0, gapTarget: 1 }
+  if (type === 'booth-pameran') return { gu: 0, gv: 2.5, margin: 0.3, gapTarget: 1.5 }
+  if (type === 'van-bergerak' || type === 'lori-bomba') return { gu: 1.2, gv: 2, margin: 0.5, gapTarget: 2 }
   if (FLOOR.has(type)) return { gu: 0.5, gv: 0, margin: 0, gapTarget: 0 }
   return { gu: 0.5, gv: 0.5, margin: 0.3, gapTarget: 0.5 }
 }
@@ -439,7 +444,7 @@ async function layoutFree(type, n, opts, venue, all, extraObstacles = []) {
   const gapU = tent ? (opts.joined ? 0 : 1) : sp.gu
   const pu = isz.w + gapU
   const pv = isz.d + sp.gv
-  const maxCols = tent ? n : seat ? 10 : Math.max(1, Math.ceil(Math.sqrt(n)))
+  const maxCols = tent ? n : seat ? 10 : type === 'booth-pameran' ? Math.min(n, 8) : Math.max(1, Math.ceil(Math.sqrt(n)))
   const { cols, rows } = gridDims(n, maxCols, opts.rows)
   const bw = cols * pu - gapU
   const bd = rows * pv - sp.gv
@@ -524,6 +529,7 @@ function help() {
       '• langsir khemah arabic 2 lapis putih emas · buang langsir khemah piramid',
       '• balut kaki khemah arabic ungu · buang kain tiang khemah arabic',
       '• letak khemah politent 3 bay · khemah politent 2 bay (bay = 20 kaki, sentiasa 40 kaki lebar)',
+      '• letak 6 booth pameran sebaris · letak lori bomba di belakang · letak van bergerak sebelah pintu gerbang',
       '• padam semua kerusi · padam kerusi bawah khemah arabic',
       '• saiz tapak 60 x 40 (atau 200 x 120 kaki)',
       '• berapa kerusi · tunjuk 2D · sembunyi bumbung · buat asal'
