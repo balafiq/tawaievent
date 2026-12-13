@@ -119,6 +119,17 @@ function ItemProps({ item }) {
           <small>{entry?.category || 'Tidak diketahui'}</small>
         </div>
       </div>
+      <label className="field name-field">
+        <span>🏷 Nama barang (tertera pada pelan)</span>
+        <input
+          type="text"
+          maxLength={40}
+          placeholder="cth: Khemah Bomba, Khemah Askar, Meja VIP 1"
+          value={item.label}
+          onFocus={() => useStore.getState().record()}
+          onChange={(e) => updateItem(item.id, { label: e.target.value }, { record: false })}
+        />
+      </label>
       {politentBays(item.type) > 0 && (
         <div className="field">
           <span>Bilangan bay</span>
@@ -135,10 +146,7 @@ function ItemProps({ item }) {
         </div>
       )}
       {(setMejaSeats(item.type) > 0 || item.type === 'meja-bulat') && <SeatPanel item={item} />}
-      <label className="field">
-        <span>Label / nota</span>
-        <input type="text" placeholder="cth: Meja VIP 1" value={item.label} onChange={(e) => updateItem(item.id, { label: e.target.value }, { record: false })} />
-      </label>
+
 
       <h4>Kedudukan</h4>
       <div className="row2">

@@ -14,6 +14,7 @@ ke atas pelan tapak, kemudian susun, putar dan ubah saiz.
   - Kenderaan: **van kaunter bergerak** (hitam berjalur kuning, rak bumbung) & **lori bomba** (kabin berkembar, pintu gulung, siren, meriam air) — cth. *"letak lori bomba di belakang"*
   - Teknikal & kemudahan: speaker, skrin LED, kipas misting, genset, tandas mudah alih, tiang Q
 - **Seret & lepas** dari katalog ke pelan; seret barang untuk alih, seret gelang oren untuk putar
+- **Nama barang** 🏷: beri setiap barang nama sendiri (panel kanan → "Nama barang", atau chat *"khemah 1 untuk bomba, khemah 2 untuk askar"*, *"nomborkan semua khemah"*). Nama tertera atas barang dalam 2D/3D, PNG & video (butang **🏷 Nama** / kekunci N untuk sorok), dan boleh dirujuk dalam arahan lain: *"letak 10 kerusi bawah khemah askar"*
 - **Pelan 2D** (pandangan atas, berskala meter) dan **paparan 3D** bebas
 - Sembunyi bumbung khemah (`B`) untuk susun kerusi/meja di bawahnya
 - Ubah saiz sebenar (meter), warna fabrik, label/nota

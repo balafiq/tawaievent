@@ -40,6 +40,8 @@ function useShortcuts() {
         useChat.setState({ open: true })
       } else if (key === 'b' && !mod) {
         s.toggleRoofs()
+      } else if (key === 'n' && !mod) {
+        s.toggleLabels()
       } else if (key === 'v' && !mod) {
         s.setView(s.view === '3d' ? '2d' : '3d')
       } else if (!sel) {

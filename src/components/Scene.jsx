@@ -1,7 +1,7 @@
 // Kanvas 3D / pelan 2D: tanah tapak, barang-barang, seret & lepas, putaran.
 import * as THREE from 'three'
 import { memo, useEffect, useMemo, useRef } from 'react'
-import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls, PerspectiveCamera, OrthographicCamera, Sky, Grid, Html, Line } from '@react-three/drei'
 import { useStore } from '../store.js'
 import { usePrototype, instantiate, applyScallop, getCatalogEntry } from '../catalog/index.js'
@@ -316,7 +316,7 @@ function Selection({ w, d, h, item }) {
         <meshBasicMaterial color="#f59e0b" />
       </mesh>
       <Html position={[0, h + 0.4, 0]} center zIndexRange={[30, 0]} className="item-label" style={{ pointerEvents: 'none' }}>
-        <b>{item.label || name}</b>
+        <b>{item.label?.trim() ? `${item.label.trim()} · ${name}` : name}</b>
         <span>
           {w.toFixed(2)} × {d.toFixed(2)} m ({Math.round(w / 0.3048)}×{Math.round(d / 0.3048)} kaki) · {Math.round(item.rot)}°
         </span>
@@ -327,9 +327,82 @@ function Selection({ w, d, h, item }) {
 
 const noRaycast = () => {}
 
+// ---------- tanda nama barang (sprite: ikut sekali dalam PNG & video) ----------
+const TAG_FRAC = 0.032 // tinggi tanda ≈ 3.2% tinggi paparan, tetap tanpa mengira zum
+const tagTmp = new THREE.Vector3()
+function NameTag({ text, y, maxW }) {
+  const sprite = useMemo(() => {
+    const fs = 64
+    const c = document.createElement('canvas')
+    let ctx = c.getContext('2d')
+    const font = `600 ${fs}px system-ui, -apple-system, "Segoe UI", Arial, sans-serif`
+    ctx.font = font
+    // nama panjang dipecah kepada 2 baris yang seimbang supaya tanda tidak terlalu lebar
+    let lines = [text]
+    const words = text.split(' ')
+    if (text.length > 13 && words.length > 1) {
+      let best = null
+      for (let k = 1; k < words.length; k++) {
+        const l = [words.slice(0, k).join(' '), words.slice(k).join(' ')]
+        const wmax = Math.max(...l.map((t) => ctx.measureText(t).width))
+        if (!best || wmax < best.w) best = { l, w: wmax }
+      }
+      lines = best.l
+    }
+    const tw = Math.ceil(Math.max(...lines.map((t) => ctx.measureText(t).width)))
+    const lh = fs * 1.08
+    c.width = Math.min(2048, tw + 60)
+    c.height = Math.round(lh * lines.length + 30)
+    ctx = c.getContext('2d')
+    const r = Math.min(c.height / 2, 48)
+    ctx.fillStyle = 'rgba(15,23,42,0.86)'
+    ctx.beginPath()
+    ctx.moveTo(r, 0)
+    ctx.arcTo(c.width, 0, c.width, c.height, r)
+    ctx.arcTo(c.width, c.height, 0, c.height, r)
+    ctx.arcTo(0, c.height, 0, 0, r)
+    ctx.arcTo(0, 0, c.width, 0, r)
+    ctx.closePath()
+    ctx.fill()
+    ctx.strokeStyle = '#f59e0b'
+    ctx.lineWidth = 5
+    ctx.stroke()
+    ctx.font = font
+    ctx.fillStyle = '#ffffff'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    lines.forEach((t, i) => ctx.fillText(t, c.width / 2, 15 + lh * (i + 0.5) + 3, c.width - 40))
+    const tex = new THREE.CanvasTexture(c)
+    tex.colorSpace = THREE.SRGBColorSpace
+    tex.anisotropy = 4
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true }))
+    sp.center.set(0.5, 0)
+    sp.renderOrder = 999
+    sp.raycast = noRaycast
+    sp.userData.aspect = c.width / c.height
+    sp.userData.lines = lines.length
+    return sp
+  }, [text])
+  useEffect(() => () => (sprite.material.map.dispose(), sprite.material.dispose()), [sprite])
+  useFrame(({ camera }) => {
+    sprite.getWorldPosition(tagTmp)
+    const vis = camera.isOrthographicCamera ? (camera.top - camera.bottom) / camera.zoom : 2 * tagTmp.distanceTo(camera.position) * Math.tan((camera.fov * D2R) / 2)
+    const n = sprite.userData.lines
+    let h = vis * TAG_FRAC * (n > 1 ? 1.75 : 1)
+    if (camera.isOrthographicCamera) {
+      // pelan 2D: tanda tidak melebihi lebar barang (elak bertindih dengan jiran), tetapi kekal boleh dibaca
+      h = vis * 0.024 * (n > 1 ? 1.75 : 1)
+      if (h * sprite.userData.aspect > maxW) h = Math.max(maxW / sprite.userData.aspect, vis * 0.015 * n)
+    }
+    sprite.scale.set(h * sprite.userData.aspect, h, 1)
+  })
+  return <primitive object={sprite} position-y={y} />
+}
+
 const Item = memo(function Item({ item, selected }) {
   const { proto, error } = usePrototype(item.type)
   const showRoofs = useStore((s) => s.showRoofs)
+  const showLabels = useStore((s) => s.showLabels)
   const obj = useMemo(() => (proto ? applyScallop(instantiate(proto, item.color), item.scallop, item.color || '#ffffff') : null), [proto, item.color, item.scallop])
 
   useEffect(() => {
@@ -369,6 +442,7 @@ const Item = memo(function Item({ item, selected }) {
           </mesh>
         )}
       </group>
+      {showLabels && item.label?.trim() && !selected && <NameTag text={item.label.trim()} y={size.h * item.sy + 0.25} maxW={Math.max(size.w * item.sx, size.d * item.sz) * 0.96} />}
       {selected && <Selection w={size.w * item.sx} d={size.d * item.sz} h={size.h * item.sy} item={item} />}
     </group>
   )

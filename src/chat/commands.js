@@ -82,6 +82,8 @@ const FLOOR = new Set(['karpet-merah'])
 
 const isTent = (type) => type?.startsWith('khemah') || (getCatalogEntry(type)?.category || '') === 'Khemah'
 const nameOf = (type) => getCatalogEntry(type)?.name || type
+/** Nama barang untuk mesej: "Khemah Piramid 20×20 kaki "Askar"" jika bernama. */
+const itemName = (it) => (it.label?.trim() ? `${nameOf(it.type)} "${it.label.trim()}"` : nameOf(it.type))
 
 function spacing(type) {
   if (SEATING.has(type)) return { gu: 0.12, gv: 0.5, margin: 0.3, gapTarget: 1.5 }
@@ -157,9 +159,32 @@ function libraryAliases() {
     .filter(([, [n]]) => n.length >= 3)
 }
 
+/** Nama ringkas jenis: "Khemah Piramid 20×20 kaki" → "Khemah Piramid", "Set Meja Bulat + 6 Kerusi" → "Set Meja Bulat". */
+const shortName = (type) => nameOf(type).split(/\s+(?:\d|\+|\(|×)/)[0]
+const genericWord = (type) => (isTent(type) ? 'khemah' : setMejaSeats(type) || type.startsWith('meja') ? 'meja' : type.startsWith('kerusi') ? 'kerusi' : null)
+const normText = (t) => wordsToDigits(normalize(t)).trim()
+
+/** Nama yang diberi pengguna ("Bomba", "Askar") boleh dirujuk: "khemah bomba", "askar". */
+function labelAliases() {
+  const taken = new Set(ALIASES.flatMap(([, n]) => n))
+  const out = []
+  for (const it of useStore.getState().plan.items) {
+    const l = it.label?.trim()
+    if (!l) continue
+    const n = normText(l)
+    if (n.length < 2 || /^\d+$/.test(n)) continue
+    const names = []
+    // "Khemah 1" tidak dijadikan nama rujukan (bertembung dengan "letak khemah 2" = 2 buah khemah)
+    if (!taken.has(n) && !/^[a-z]+(?: [a-z]+)? \d+$/.test(n)) names.push(n)
+    for (const g of new Set([genericWord(it.type), shortName(it.type).toLowerCase()].filter(Boolean))) if (!n.startsWith(g + ' ')) names.push(`${g} ${n}`)
+    if (names.length) out.push([`@${it.id}`, names])
+  }
+  return out
+}
+
 /** Cari semua sebutan barang dalam teks (padanan terpanjang dahulu, tidak bertindih). */
 function findEntities(s) {
-  const all = [...libraryAliases(), ...ALIASES].flatMap(([type, names]) => names.map((n) => ({ type, n })))
+  const all = [...labelAliases(), ...libraryAliases(), ...ALIASES].flatMap(([type, names]) => names.map((n) => ({ type, n })))
   all.sort((a, b) => b.n.length - a.n.length)
   const taken = []
   const found = []
@@ -216,8 +241,20 @@ function refFor(s, ent) {
 
 // Sebutan umum ("khemah", "kerusi", "meja"): jenis lalai bila menambah, padanan luas bila merujuk.
 const GENERIC_DEFAULT = { '*khemah': 'khemah-piramid', '*kerusi': 'kerusi-banquet', '*meja': 'meja-bulat' }
-const concrete = (t) => GENERIC_DEFAULT[t] || t
-const labelOf = (t) => ({ '*khemah': 'khemah', '*kerusi': 'kerusi', '*meja': 'meja' })[t] || nameOf(t)
+const itemById = (t) => useStore.getState().plan.items.find((i) => i.id === t.slice(1))
+const concrete = (t) => (t.startsWith('@') ? itemById(t)?.type || t : GENERIC_DEFAULT[t] || t)
+const labelOf = (t) => {
+  if (t.startsWith('@')) {
+    const it = itemById(t)
+    return it ? `${nameOf(it.type)} "${it.label.trim()}"` : 'barang itu'
+  }
+  return ({ '*khemah': 'khemah', '*kerusi': 'kerusi', '*meja': 'meja' })[t] || nameOf(t)
+}
+
+/** Padanan barang dengan entiti; "@<id>" = barang tertentu yang dirujuk melalui namanya. */
+function matchesItem(item, entType) {
+  return entType.startsWith('@') ? item.id === entType.slice(1) : matchesType(item.type, entType)
+}
 
 function matchesType(itemType, entType) {
   if (entType === '*khemah') return isTent(itemType)
@@ -231,7 +268,7 @@ function matchesType(itemType, entType) {
 
 function resolveTargets(entType, ref) {
   const { plan, selectedId } = useStore.getState()
-  const list = plan.items.filter((i) => matchesType(i.type, entType))
+  const list = plan.items.filter((i) => matchesItem(i, entType))
   if (!list.length) return { list: [], note: null }
   if (ref.all) return { list }
   if (ref.nth) return list[ref.nth - 1] ? { list: [list[ref.nth - 1]] } : { list: [], note: `Hanya ada ${list.length} ${nameOf(list[0].type)} dalam pelan.` }
@@ -530,6 +567,8 @@ function help() {
       '• balut kaki khemah arabic ungu · buang kain tiang khemah arabic',
       '• letak khemah politent 3 bay · khemah politent 2 bay (bay = 20 kaki, sentiasa 40 kaki lebar)',
       '• letak 6 booth pameran sebaris · letak lori bomba di belakang · letak van bergerak sebelah pintu gerbang',
+      '• khemah 1 untuk bomba, khemah 2 untuk askar · namakan pentas Pentas Utama',
+      '• nomborkan semua khemah · letak 10 kerusi bawah khemah askar · buang nama khemah 1',
       '• padam semua kerusi · padam kerusi bawah khemah arabic',
       '• saiz tapak 60 x 40 (atau 200 x 120 kaki)',
       '• berapa kerusi · tunjuk 2D · sembunyi bumbung · buat asal'
@@ -540,7 +579,7 @@ function help() {
 function countSummary(filterType) {
   const items = useStore.getState().plan.items
   const m = new Map()
-  for (const it of items) if (!filterType || matchesType(it.type, filterType)) m.set(it.type, (m.get(it.type) || 0) + 1)
+  for (const it of items) if (!filterType || matchesItem(it, filterType)) m.set(it.type, (m.get(it.type) || 0) + 1)
   if (filterType === '*kerusi') {
     // kerusi dalam set meja bulat turut dikira
     const inSets = items.reduce((n, it) => n + setMejaSeats(it.type), 0)
@@ -622,7 +661,7 @@ async function doAdd(p, entIdx = 0) {
       }
     }
     const where = { under: 'di bawah', front: 'di hadapan', back: 'di belakang', left: 'di kiri', right: 'di kanan', beside: 'di sebelah', around: 'di sekeliling' }[prep.rel]
-    desc = `${where} ${targets.length > 1 ? `setiap ${nameOf(targets[0].type)} (${targets.length})` : nameOf(targets[0].type)}`
+    desc = `${where} ${targets.length > 1 ? `setiap ${nameOf(targets[0].type)} (${targets.length})` : itemName(targets[0])}`
   } else if (prep && ['front', 'back', 'left', 'right', 'center'].includes(prep.rel)) {
     const placed = await layoutVenue(type, n, prep.rel, opts, venue, all)
     add.push(...placed)
@@ -669,7 +708,7 @@ async function doRemove(p) {
   const obj = ents[0]
   const prep = findPrep(s, obj.end)
   const targetEnt = prep ? ents.find((e) => e.start >= prep.end) : null
-  let pool = items.filter((i) => matchesType(i.type, obj.type))
+  let pool = items.filter((i) => matchesItem(i, obj.type))
   if (prep?.rel === 'under' && targetEnt) {
     const { list: targets } = resolveTargets(targetEnt.type, refFor(s, targetEnt))
     const boxes = []
@@ -693,7 +732,7 @@ async function doRemove(p) {
 function pickItems(s, ent) {
   const st = useStore.getState()
   const ref = refFor(s, ent)
-  const list = st.plan.items.filter((i) => matchesType(i.type, ent.type))
+  const list = st.plan.items.filter((i) => matchesItem(i, ent.type))
   if (ref.all || /\bsemua\b/.test(s)) return list
   if (ref.nth) return list[ref.nth - 1] ? [list[ref.nth - 1]] : []
   if (ref.last) return list.slice(-1)
@@ -713,7 +752,7 @@ function doRotate(p) {
   const update = {}
   for (const t of targets) update[t.id] = { rot: norm360(t.rot + deg) }
   st.applyBatch({ update })
-  return { ok: true, text: `✓ ${targets.length > 1 ? targets.length + ' ' : ''}${nameOf(targets[0].type)} diputar ${deg}°.` }
+  return { ok: true, text: `✓ ${targets.length > 1 ? targets.length + ' ' + nameOf(targets[0].type) : itemName(targets[0])} diputar ${deg}°.` }
 }
 
 async function doMove(p) {
@@ -728,7 +767,7 @@ async function doMove(p) {
     const v = +dist[1] * (/kaki|ft/.test(dist[2]) ? FT : 1)
     const [dx, dz] = { front: [0, v], back: [0, -v], left: [-v, 0], right: [v, 0] }[prep.rel]
     st.applyBatch({ update: { [item.id]: { x: r3(item.x + dx), z: r3(item.z + dz) } } })
-    return { ok: true, text: `✓ ${nameOf(item.type)} dialih ${dist[1]} ${dist[2]} ke ${{ front: 'hadapan', back: 'belakang', left: 'kiri', right: 'kanan' }[prep.rel]}.` }
+    return { ok: true, text: `✓ ${itemName(item)} dialih ${dist[1]} ${dist[2]} ke ${{ front: 'hadapan', back: 'belakang', left: 'kiri', right: 'kanan' }[prep.rel]}.` }
   }
   if (!prep) return { ok: false, text: 'Ke mana? Contoh: "alih pentas ke belakang" atau "alih khemah 2 meter ke kiri".' }
   const targetEnt = ents.find((e) => e.start >= prep.end)
@@ -745,7 +784,7 @@ async function doMove(p) {
   const where = targetEnt
     ? `${{ under: 'ke bawah', front: 'ke hadapan', back: 'ke belakang', left: 'ke kiri', right: 'ke kanan', beside: 'ke sebelah', around: 'ke sebelah', center: 'ke tengah' }[prep.rel]} ${labelOf(targetEnt.type)}`
     : { front: 'ke bahagian hadapan tapak', back: 'ke bahagian belakang tapak', left: 'ke kiri tapak', right: 'ke kanan tapak', center: 'ke tengah tapak' }[prep.rel] || 'ke kedudukan baharu'
-  return { ok: true, text: `✓ ${nameOf(item.type)} dialih ${where}.` }
+  return { ok: true, text: `✓ ${itemName(item)} dialih ${where}.` }
 }
 
 function doColor(p) {
@@ -753,12 +792,12 @@ function doColor(p) {
   const { s, ents } = p
   const key = Object.keys(COLORS).sort((a, b) => b.length - a.length).find((c) => s.includes(` ${c} `))
   if (!key) return { ok: false, text: `Warna apa? Contoh: merah, putih, biru, hijau, emas, maroon, krim, hitam.` }
-  const targets = ents[0] ? (/\bsemua\b/.test(s) ? useStore.getState().plan.items.filter((i) => matchesType(i.type, ents[0].type)) : pickItems(s, ents[0])) : st.plan.items.filter((i) => i.id === st.selectedId)
+  const targets = ents[0] ? (/\bsemua\b/.test(s) ? useStore.getState().plan.items.filter((i) => matchesItem(i, ents[0].type)) : pickItems(s, ents[0])) : st.plan.items.filter((i) => i.id === st.selectedId)
   if (!targets.length) return { ok: false, text: 'Barang mana yang hendak ditukar warna?' }
   const update = {}
   for (const t of targets) update[t.id] = { color: COLORS[key] }
   st.applyBatch({ update })
-  return { ok: true, text: `✓ Warna ${targets.length > 1 ? targets.length + ' ' : ''}${nameOf(targets[0].type)} ditukar kepada ${key}.` }
+  return { ok: true, text: `✓ Warna ${targets.length > 1 ? targets.length + ' ' + nameOf(targets[0].type) : itemName(targets[0])} ditukar kepada ${key}.` }
 }
 
 /** Langsir (scallop) khemah: "langsir khemah arabic 2 lapis merah emas", "buang langsir khemah piramid". */
@@ -785,8 +824,8 @@ function doScallop(p) {
   found.sort((a, b) => a[0] - b[0])
   let targets
   // "tiang" juga nama barang (tiang Q) — untuk langsir hanya ambil entiti khemah
-  const ent = ents.find((e) => e.type.includes('khemah') || isTent(e.type))
-  if (ent) targets = st.plan.items.filter((i) => matchesType(i.type, ent.type))
+  const ent = ents.find((e) => e.type.includes('khemah') || isTent(concrete(e.type)))
+  if (ent) targets = st.plan.items.filter((i) => matchesItem(i, ent.type))
   else if (st.selectedId) targets = st.plan.items.filter((i) => i.id === st.selectedId)
   else targets = st.plan.items.filter((i) => isTent(i.type))
   targets = targets.filter((i) => isTent(i.type))
@@ -831,6 +870,124 @@ function doBays(p) {
   for (const t of targets) update[t.id] = { type }
   st.applyBatch({ update })
   return { ok: true, text: `✓ ${targets.length} khemah politent kini ${n} bay (${20 * n}×40 kaki, ${2 * (n + 1)} batang tiang).` }
+}
+
+// ---------------------------------------------------------------- nama barang
+
+const ORD_WORDS = 'pertama|kedua|ketiga|keempat|kelima|keenam|ketujuh|kelapan|kesembilan|kesepuluh|terakhir'
+const NAME_VERB = /^\s*(?:tolong\s+)?(?:namakan|namakannya|labelkan|label|beri nama|bagi nama|letak nama|tukar nama|tulis nama|nama|tamakan)\s+/i
+const NAME_KEY = '(?:untuk|sebagai|kepada|jadi|dengan nama|bernama|=|:)'
+
+/** Huruf besar di awal setiap perkataan jika pengguna menaip semuanya huruf kecil ("bomba dan penyelamat" → "Bomba dan Penyelamat"). */
+function prettyName(t) {
+  t = t.trim().replace(/^["'“”‘’]+|["'“”‘’.]+$/g, '').replace(/\s+/g, ' ').slice(0, 40)
+  if (t !== t.toLowerCase()) return t
+  return t.replace(/\S+/g, (w, i) => (i && /^(dan|untuk|di|&|ke|of|and)$/.test(w) ? w : w[0].toUpperCase() + w.slice(1)))
+}
+
+/** Cari barang daripada teks sebutan ("khemah", "khemah arabic", "askar") + rujukan nombor. */
+function resolveNamed(entText, refTxt) {
+  const st = useStore.getState()
+  const ents = findEntities(` ${normText(entText)} `)
+  if (!ents.length) return { err: `Saya tidak kenal "${entText.trim()}".` }
+  const ent = ents[0]
+  const list = st.plan.items.filter((i) => matchesItem(i, ent.type))
+  if (!list.length) return { err: `Tiada ${labelOf(ent.type)} dalam pelan.` }
+  if (refTxt) {
+    const r = refTxt.toLowerCase()
+    const n = /^\d+$/.test(r) ? +r : r === 'terakhir' ? list.length : ORDINALS[r]
+    if (!list[n - 1]) return { err: `Hanya ada ${list.length} ${labelOf(ent.type)} dalam pelan — tiada yang ke-${n}.` }
+    return { list: [list[n - 1]], ent }
+  }
+  const sel = list.find((i) => i.id === st.selectedId)
+  if (sel) return { list: [sel], ent }
+  if (list.length === 1) return { list, ent }
+  return { err: `Ada ${list.length} ${labelOf(ent.type)}. Sebut yang mana, cth. "${labelOf(ent.type)} 2 untuk askar" (ikut susunan ia diletak), atau pilih satu dahulu.`, ent }
+}
+
+const NAME_SEG_SPLIT = new RegExp(`[,;\\n]+|\\s+dan\\s+(?=[\\p{L} ]+?\\s(?:ke-?\\s*)?(?:\\d+|${ORD_WORDS})\\s+${NAME_KEY}\\s)`, 'iu')
+
+/** "khemah 1 untuk bomba, khemah 2 untuk askar", "namakan pentas Pentas Utama", "buang nama khemah 1". */
+function doName(raw) {
+  const st = useStore.getState()
+  const clearAll = /\b(buang|padam|hapus|kosongkan)\s+semua\s+(nama|label)\b/i.test(raw)
+  if (clearAll) {
+    const update = {}
+    for (const i of st.plan.items) if (i.label) update[i.id] = { label: '' }
+    if (!Object.keys(update).length) return { ok: false, text: 'Tiada barang yang bernama.' }
+    st.applyBatch({ update })
+    return { ok: true, text: `✓ Nama ${Object.keys(update).length} barang dibuang.` }
+  }
+  const clear = /\b(buang|padam|hapus|kosongkan)\s+(nama|label)\b/i.test(raw)
+  const update = {}
+  const done = []
+  const errs = []
+  for (let seg of raw.split(NAME_SEG_SPLIT)) {
+    seg = seg.trim()
+    if (!seg) continue
+    if (clear) {
+      const t = seg.replace(/^.*?\b(?:nama|label)\s+/i, '')
+      const m = t.match(new RegExp(`^(.+?)(?:\\s+(?:yang\\s+)?(?:ke-?\\s*)?(\\d+|${ORD_WORDS}))?\\s*$`, 'i'))
+      const r = m ? resolveNamed(m[1], m[2]) : null
+      if (!r || r.err) {
+        if (st.selectedId && !m?.[2]) {
+          update[st.selectedId] = { label: '' }
+          done.push('barang dipilih')
+        } else errs.push(r?.err || `Tidak faham "${seg}".`)
+        continue
+      }
+      for (const it of r.list) (update[it.id] = { label: '' }), done.push(`${nameOf(it.type)}${it.label ? ` "${it.label}"` : ''}`)
+      continue
+    }
+    const t = seg.replace(NAME_VERB, '')
+    const hadVerb = t !== seg
+    let m = t.match(new RegExp(`^(.+?)(?:\\s+(?:yang\\s+)?(?:ke-?\\s*)?(\\d+|${ORD_WORDS}))?\\s*${NAME_KEY}\\s+(.+)$`, 'iu'))
+    if (!m && hadVerb) m = t.match(new RegExp(`^(.+?)\\s+(?:yang\\s+)?(?:ke-?\\s*)?(\\d+|${ORD_WORDS})\\s+(.+)$`, 'iu'))
+    let r = m ? resolveNamed(m[1], m[2]) : null
+    let name = m?.[3]
+    if ((!r || r.err) && hadVerb && !m?.[2]) {
+      // "namakan pentas Pentas Utama" (satu sahaja dalam pelan) atau "namakan Khemah VIP" (barang dipilih)
+      const words = t.split(/\s+/)
+      for (let k = Math.min(3, words.length - 1); k >= 1 && (!r || r.err); k--) {
+        const rr = resolveNamed(words.slice(0, k).join(' '))
+        if (!rr.err) (r = rr), (name = words.slice(k).join(' '))
+      }
+      if ((!r || r.err) && st.selectedId) {
+        r = { list: st.plan.items.filter((i) => i.id === st.selectedId) }
+        name = t
+      }
+    }
+    if (!r || r.err || !name?.trim()) {
+      errs.push(r?.err || `Tidak faham "${seg}". Cuba: "khemah 1 untuk bomba".`)
+      continue
+    }
+    const label = prettyName(name)
+    for (const it of r.list) (update[it.id] = { label }), done.push(`${nameOf(it.type)} → "${label}"`)
+  }
+  if (!done.length) return { ok: false, text: errs.join('\n') || 'Barang mana yang hendak dinamakan? Cuba: "khemah 1 untuk bomba, khemah 2 untuk askar".' }
+  st.applyBatch({ update })
+  if (!st.showLabels && !clear) st.toggleLabels()
+  return {
+    ok: true,
+    text: (clear ? `✓ Nama dibuang: ${done.join(', ')}.` : `✓ Dinamakan:\n${done.map((d) => '• ' + d).join('\n')}`) + (errs.length ? '\n' + errs.join('\n') : '')
+  }
+}
+
+/** "nomborkan semua khemah" → Khemah 1, Khemah 2, … (ikut susunan ia diletak). */
+function doNumber(p) {
+  const st = useStore.getState()
+  const ent = p.ents[0]
+  if (!ent) return { ok: false, text: 'Barang apa yang hendak dinomborkan? Cth. "nomborkan semua khemah".' }
+  const list = st.plan.items.filter((i) => matchesItem(i, ent.type))
+  if (!list.length) return { ok: false, text: `Tiada ${labelOf(ent.type)} dalam pelan.` }
+  const t0 = concrete(ent.type)
+  const base = ent.type.startsWith('*') ? labelOf(ent.type) : genericWord(t0) || shortName(t0).split(' ')[0]
+  const word = base[0].toUpperCase() + base.slice(1)
+  const update = {}
+  list.forEach((it, i) => (update[it.id] = { label: `${word} ${i + 1}` }))
+  st.applyBatch({ update })
+  if (!st.showLabels) st.toggleLabels()
+  return { ok: true, text: `✓ ${list.length} ${labelOf(ent.type)} dinomborkan: ${word} 1 hingga ${word} ${list.length}. Tukar nama dengan "${base.toLowerCase()} 1 untuk …".` }
 }
 
 function doSeats(p) {
@@ -921,6 +1078,13 @@ export async function runCommand(raw) {
     if (show !== st.showRoofs) st.toggleRoofs()
     return { ok: true, text: show ? '✓ Bumbung khemah ditunjukkan.' : '✓ Bumbung khemah disembunyikan.' }
   }
+  if (has(/\b(nomborkan|nombor|number|bernombor)\b/) && !has(/\b(letak|tambah|susun|masukkan|pasang)\b/) && ents.length) return doNumber(p)
+  if (NAME_VERB.test(text) || /\b(buang|padam|hapus|kosongkan)\s+(semua\s+)?(nama|label)\b/i.test(text)) return doName(text)
+  if (
+    new RegExp(`\\s(?:ke-?\\s*)?(?:\\d+|${ORD_WORDS})\\s+(?:untuk|sebagai)\\s+(?!\\d+\\s*(?:orang|tetamu|pax|org))\\S`, 'i').test(text) &&
+    !has(/\b(letak|tambah|susun|masukkan|pasang|alih|pindah|putar|warna|tukar)\b/)
+  )
+    return doName(text)
   if (has(/\b(berapa|kira|jumlah|senarai|ada apa)\b/)) return { ok: true, text: countSummary(ents[0]?.type) }
   if (has(/\b(scallop|langsir|lapis|lapisan|layer)\b/) || (has(/\b(balut|tutup|kain|bungkus)\b/) && has(/\b(kaki|tiang)\b/))) return doScallop(p)
   if (has(/\b(padam|buang|hapus|delete|remove|keluarkan|kosongkan)\b/)) return doRemove(p)

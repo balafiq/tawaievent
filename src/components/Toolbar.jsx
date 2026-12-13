@@ -18,6 +18,7 @@ export default function Toolbar() {
   const venue = plan.venue
   const view = useStore((s) => s.view)
   const showRoofs = useStore((s) => s.showRoofs)
+  const showLabels = useStore((s) => s.showLabels)
   const snap = useStore((s) => s.snap)
   const canUndo = useStore((s) => s.past.length > 0)
   const canRedo = useStore((s) => s.future.length > 0)
@@ -92,6 +93,9 @@ export default function Toolbar() {
         <button className="icon" disabled={!canRedo} onClick={st.redo} title="Buat semula (Ctrl+Y)">↷</button>
         <button className={'toggle' + (showRoofs ? ' on' : '')} onClick={st.toggleRoofs} title="Tunjuk/sembunyi bumbung khemah (B)">
           {showRoofs ? '⛺ Bumbung' : '⬚ Bumbung'}
+        </button>
+        <button className={'toggle' + (showLabels ? ' on' : '')} onClick={st.toggleLabels} title="Tunjuk/sembunyi nama barang (N)">
+          🏷 Nama
         </button>
         <button className={'toggle' + (snap ? ' on' : '')} onClick={st.toggleSnap} title="Snap ke grid 0.5 m & putaran 15°">
           ⌗ Snap

@@ -120,6 +120,7 @@ export const useStore = create((set, get) => ({
   selectedId: null,
   view: '3d', // '3d' | '2d'
   showRoofs: true,
+  showLabels: true,
   snap: true,
   snapStep: 0.5,
   dragging: false,
@@ -245,6 +246,9 @@ export const useStore = create((set, get) => ({
   },
   resetCamera() {
     set((s) => ({ cameraNonce: s.cameraNonce + 1 }))
+  },
+  toggleLabels() {
+    set((s) => ({ showLabels: !s.showLabels }))
   },
   toggleRoofs() {
     set((s) => ({ showRoofs: !s.showRoofs }))
