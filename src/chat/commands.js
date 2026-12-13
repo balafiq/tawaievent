@@ -571,6 +571,7 @@ function help() {
       '• nomborkan semua khemah · letak 10 kerusi bawah khemah askar · buang nama khemah 1',
       '• besarkan pentas 20% · kecilkan khemah 2 separuh · besarkan semua booth 1.5 kali',
       '• jadikan pentas 10 x 5 m · saiz asal pentas',
+      '• pilih semua booth · kumpulkan semua booth · kumpulkan khemah bomba dan lori bomba · leraikan kumpulan',
       '• padam semua kerusi · padam kerusi bawah khemah arabic',
       '• saiz tapak 60 x 40 (atau 200 x 120 kaki)',
       '• berapa kerusi · tunjuk 2D · sembunyi bumbung · buat asal'
@@ -700,6 +701,11 @@ async function doRemove(p) {
       if (!items.length) return { ok: true, text: 'Pelan memang sudah kosong.' }
       st.applyBatch({ remove: items.map((i) => i.id) }, { select: null })
       return { ok: true, text: `✓ ${items.length} barang dipadam. Tekan "Buat asal" jika tersilap.` }
+    }
+    if (st.selectedIds.length > 1) {
+      const n = st.selectedIds.length
+      st.removeMany(st.selectedIds)
+      return { ok: true, text: `✓ ${n} barang yang dipilih dipadam.` }
     }
     if (st.selectedId) {
       st.removeItem(st.selectedId)
@@ -1049,6 +1055,37 @@ async function doScale(p) {
   return { ok: true, text: `✓ ${targets.length > 1 ? targets.length + ' ' + nameOf(targets[0].type) : itemName(targets[0])} ${desc}.` }
 }
 
+// ---------------------------------------------------------------- pilih / kumpulan
+
+/** "pilih semua booth", "kumpulkan semua booth", "kumpulkan khemah bomba dan lori bomba", "leraikan kumpulan". */
+function doGroup(p) {
+  const st = useStore.getState()
+  const { s, ents } = p
+  if (/\b(leraikan|lerai|pecahkan|nyahkumpul|ungroup|buang kumpulan)\b/.test(s)) {
+    if (st.selectedIds.length < 2 && ents.length) st.selectMany(ents.flatMap((e) => st.plan.items.filter((i) => matchesItem(i, e.type)).map((i) => i.id)))
+    const n = useStore.getState().selectedIds.length
+    if (!n) return { ok: false, text: 'Pilih kumpulan dahulu, atau sebut barangnya: "leraikan kumpulan booth".' }
+    useStore.getState().ungroupSelection()
+    return { ok: true, text: `✓ Kumpulan dileraikan (${n} barang kini berasingan).` }
+  }
+  let ids = []
+  for (const e of ents) {
+    const list = st.plan.items.filter((i) => matchesItem(i, e.type))
+    const ref = refFor(s, e)
+    ids.push(...(ref.nth ? (list[ref.nth - 1] ? [list[ref.nth - 1].id] : []) : list.map((i) => i.id)))
+  }
+  if (!ents.length) ids = st.selectedIds
+  if (!ids.length) return { ok: false, text: 'Barang apa? Cth. "kumpulkan semua booth" atau "pilih semua kerusi".' }
+  st.selectMany(ids)
+  const n = useStore.getState().selectedIds.length
+  if (/\b(kumpul|kumpulkan|satukan|grupkan|group)\b/.test(s)) {
+    if (n < 2) return { ok: false, text: 'Perlu sekurang-kurangnya 2 barang untuk dikumpulkan.' }
+    useStore.getState().groupSelection()
+    return { ok: true, text: `🔗 ${n} barang dikumpulkan. Seret mana-mana satu untuk alih semuanya, atau guna bucu kotak untuk besar/kecil.` }
+  }
+  return { ok: true, text: `☑ ${n} barang dipilih. Seret untuk alih bersama, atau tekan "🔗 Kumpul" untuk jadikan kumpulan.` }
+}
+
 function doSeats(p) {
   const st = useStore.getState()
   const k = p.seats < 2 ? 0 : Math.min(12, p.seats)
@@ -1137,6 +1174,7 @@ export async function runCommand(raw) {
     if (show !== st.showRoofs) st.toggleRoofs()
     return { ok: true, text: show ? '✓ Bumbung khemah ditunjukkan.' : '✓ Bumbung khemah disembunyikan.' }
   }
+  if (has(/\b(kumpulkan|kumpul|satukan|grupkan|group|leraikan|lerai|nyahkumpul|ungroup)\b/) || (has(/\bpilih\b/) && ents.length && !has(/\b(letak|tambah|susun)\b/))) return doGroup(p)
   if (has(/\b(nomborkan|nombor|number|bernombor)\b/) && !has(/\b(letak|tambah|susun|masukkan|pasang)\b/) && ents.length) return doNumber(p)
   if (NAME_VERB.test(text) || /\b(buang|padam|hapus|kosongkan)\s+(semua\s+)?(nama|label)\b/i.test(text)) return doName(text)
   if (

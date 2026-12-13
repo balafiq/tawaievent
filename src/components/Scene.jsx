@@ -1,6 +1,6 @@
 // Kanvas 3D / pelan 2D: tanah tapak, barang-barang, seret & lepas, putaran.
 import * as THREE from 'three'
-import { memo, useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls, PerspectiveCamera, OrthographicCamera, Sky, Grid, Html, Line } from '@react-three/drei'
 import { useStore } from '../store.js'
@@ -75,6 +75,57 @@ function beginDrag(e, mode, item) {
   window.addEventListener('pointercancel', onDragEnd, { once: true })
 }
 
+// ---------- kumpulan / pilihan berbilang ----------
+/** Saiz prototaip mengikut jenis (diisi bila model dimuatkan) — untuk kotak kumpulan. */
+const SIZES = {}
+
+/** Kotak (AABB dunia) yang meliputi jejak semua barang. */
+export function itemsBox(items) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
+  for (const it of items) {
+    const sz = SIZES[it.type] || { w: 1, d: 1 }
+    const w = sz.w * it.sx
+    const d = sz.d * it.sz
+    const a = it.rot * D2R
+    const c = Math.abs(Math.cos(a))
+    const sn = Math.abs(Math.sin(a))
+    const ex = (c * w + sn * d) / 2
+    const ez = (sn * w + c * d) / 2
+    x0 = Math.min(x0, it.x - ex)
+    x1 = Math.max(x1, it.x + ex)
+    z0 = Math.min(z0, it.z - ez)
+    z1 = Math.max(z1, it.z + ez)
+  }
+  return { x0, x1, z0, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 }
+}
+
+function beginGroupDrag(e, mode) {
+  const ev = e.nativeEvent
+  const p = groundPoint(ev.clientX, ev.clientY)
+  if (!p) return
+  const st = useStore.getState()
+  const ids = new Set(st.selectedIds)
+  const group = st.plan.items.filter((i) => ids.has(i.id)).map(({ id, type, x, z, rot, sx, sy, sz }) => ({ id, type, x, z, rot, sx, sy, sz }))
+  if (!group.length) return
+  const box = itemsBox(group)
+  drag = {
+    mode,
+    group,
+    cx: box.cx,
+    cz: box.cz,
+    p0: { x: p.x, z: p.z },
+    startAngle: Math.atan2(p.x - box.cx, p.z - box.cz),
+    r0: Math.max(0.05, Math.hypot(p.x - box.cx, p.z - box.cz)),
+    sx: ev.clientX,
+    sy: ev.clientY,
+    moved: false
+  }
+  if (sceneApi.controls) sceneApi.controls.enabled = false
+  window.addEventListener('pointermove', onDragMove)
+  window.addEventListener('pointerup', onDragEnd, { once: true })
+  window.addEventListener('pointercancel', onDragEnd, { once: true })
+}
+
 /** Seret pemegang tepi/bucu tapak untuk ubah saiz (tapak sentiasa berpusat pada 0,0). */
 function beginVenueDrag(e, axes) {
   const ev = e.nativeEvent
@@ -118,6 +169,56 @@ function onDragMove(ev) {
     if (drag.axes.includes('x')) patch.width = size(p.x)
     if (drag.axes.includes('z')) patch.depth = size(p.z)
     setVenue(patch, { record: false })
+  } else if (drag.mode === 'gmove') {
+    const g0 = drag.group[0]
+    let dx = p.x - drag.p0.x
+    let dz = p.z - drag.p0.z
+    if (snap && !ev.altKey) {
+      dx = snapTo(g0.x + dx, snapStep / 2) - g0.x
+      dz = snapTo(g0.z + dz, snapStep / 2) - g0.z
+    }
+    const update = {}
+    for (const g of drag.group) update[g.id] = { x: +(g.x + dx).toFixed(3), z: +(g.z + dz).toFixed(3) }
+    useStore.getState().updateMany(update, { record: false })
+  } else if (drag.mode === 'grotate') {
+    let deg = (Math.atan2(p.x - drag.cx, p.z - drag.cz) - drag.startAngle) / D2R
+    if (snap && !ev.altKey) deg = snapTo(deg, 15)
+    const a = deg * D2R
+    const cos = Math.cos(a)
+    const sin = Math.sin(a)
+    const update = {}
+    for (const g of drag.group) {
+      const ux = g.x - drag.cx
+      const uz = g.z - drag.cz
+      update[g.id] = {
+        x: +(drag.cx + ux * cos + uz * sin).toFixed(3),
+        z: +(drag.cz - ux * sin + uz * cos).toFixed(3),
+        rot: +((((g.rot + deg) % 360) + 360) % 360).toFixed(1)
+      }
+    }
+    useStore.getState().updateMany(update, { record: false })
+  } else if (drag.mode === 'gscale') {
+    let k = Math.hypot(p.x - drag.cx, p.z - drag.cz) / drag.r0
+    if (snap && !ev.altKey) k = Math.max(0.05, snapTo(k, 0.05))
+    // had supaya setiap barang kekal antara 10% dan 10× saiz asal
+    let kmin = 0
+    let kmax = Infinity
+    for (const g of drag.group)
+      for (const v of [g.sx, g.sy, g.sz]) {
+        kmin = Math.max(kmin, SCALE_MIN / v)
+        kmax = Math.min(kmax, SCALE_MAX / v)
+      }
+    k = Math.min(kmax, Math.max(kmin, k))
+    const update = {}
+    for (const g of drag.group)
+      update[g.id] = {
+        x: +(drag.cx + (g.x - drag.cx) * k).toFixed(3),
+        z: +(drag.cz + (g.z - drag.cz) * k).toFixed(3),
+        sx: clampScale(g.sx * k),
+        sy: clampScale(g.sy * k),
+        sz: clampScale(g.sz * k)
+      }
+    useStore.getState().updateMany(update, { record: false })
   } else if (drag.mode.startsWith('scale')) {
     // bucu: besar/kecil sama rata · sisi: regang lebar (u) atau dalam (v) sahaja
     const item = { x: drag.cx, z: drag.cz, rot: drag.startRot }
@@ -468,8 +569,19 @@ function NameTag({ text, y, maxW }) {
   return <primitive object={sprite} position-y={y} />
 }
 
-const Item = memo(function Item({ item, selected }) {
+/** Garis putus-putus biru di sekeliling barang yang dipilih bersama barang lain. */
+function PickedOutline({ w, d }) {
+  const pts = useMemo(() => {
+    const x = w / 2 + 0.06
+    const z = d / 2 + 0.06
+    return [[-x, 0.04, -z], [x, 0.04, -z], [x, 0.04, z], [-x, 0.04, z], [-x, 0.04, -z]]
+  }, [w, d])
+  return <Line points={pts} color="#2563eb" lineWidth={2} dashed dashSize={0.25} gapSize={0.12} depthTest={false} renderOrder={997} />
+}
+
+const Item = memo(function Item({ item, selected, picked }) {
   const { proto, error } = usePrototype(item.type)
+  if (proto) SIZES[item.type] = proto.size
   const showRoofs = useStore((s) => s.showRoofs)
   const showLabels = useStore((s) => s.showLabels)
   const obj = useMemo(() => (proto ? applyScallop(instantiate(proto, item.color), item.scallop, item.color || '#ffffff') : null), [proto, item.color, item.scallop])
@@ -488,8 +600,17 @@ const Item = memo(function Item({ item, selected }) {
     if (e.button !== 0) return
     if (isHandleHit(e)) return // biar pemegang ubah saiz menerima klik ini
     e.stopPropagation()
-    useStore.getState().select(item.id)
-    beginDrag(e, 'move', item)
+    const st = useStore.getState()
+    const ne = e.nativeEvent
+    // Shift/Ctrl/⌘ atau mod "Pilih banyak": tambah/buang daripada pilihan. Alt: abaikan kumpulan.
+    if (ne.shiftKey || ne.ctrlKey || ne.metaKey || st.multiMode) {
+      st.select(item.id, { add: true, single: ne.altKey })
+      return
+    }
+    const ids = st.selectedIds
+    if (ne.altKey || !(ids.length > 1 && ids.includes(item.id))) st.select(item.id, { single: ne.altKey })
+    if (useStore.getState().selectedIds.length > 1) beginGroupDrag(e, 'gmove')
+    else beginDrag(e, 'move', useStore.getState().plan.items.find((i) => i.id === item.id))
   }
   const size = proto?.size || { w: 1, h: 1, d: 1 }
   return (
@@ -513,14 +634,64 @@ const Item = memo(function Item({ item, selected }) {
         )}
       </group>
       {showLabels && item.label?.trim() && !selected && <NameTag text={item.label.trim()} y={size.h * item.sy + 0.25} maxW={Math.max(size.w * item.sx, size.d * item.sz) * 0.96} />}
+      {picked && <PickedOutline w={size.w * item.sx} d={size.d * item.sz} />}
       {selected && <Selection w={size.w * item.sx} d={size.d * item.sz} h={size.h * item.sy} item={item} />}
     </group>
   )
 })
 
+/** Kotak kumpulan: alih (seret mana-mana ahli), putar (bulatan oren), besar/kecil (bucu). */
+function GroupSelection() {
+  const items = useStore((s) => s.plan.items)
+  const ids = useStore((s) => s.selectedIds)
+  const view = useStore((s) => s.view)
+  const group = useMemo(() => (ids.length > 1 ? items.filter((i) => ids.includes(i.id)) : []), [items, ids])
+  if (group.length < 2) return null
+  const b = itemsBox(group)
+  const pad = 0.3
+  const X0 = b.x0 - pad, X1 = b.x1 + pad, Z0 = b.z0 - pad, Z1 = b.z1 + pad
+  const pts = [[X0, 0.05, Z0], [X1, 0.05, Z0], [X1, 0.05, Z1], [X0, 0.05, Z1], [X0, 0.05, Z0]]
+  const r = Math.min(0.45, Math.max(0.2, Math.max(b.w, b.d) * 0.035)) * (view === '2d' ? 1.2 : 1)
+  const start = (mode) => (e) => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    beginGroupDrag(e, mode)
+  }
+  const cursor = (c) => ({ onPointerOver: () => (document.body.style.cursor = c), onPointerOut: () => (document.body.style.cursor = '') })
+  const gid = group[0].group
+  const isGroup = !!gid && group.every((i) => i.group === gid)
+  const rotZ = Z1 + Math.max(0.8, r * 3)
+  return (
+    <group>
+      <Line points={pts} color={isGroup ? '#7c3aed' : '#2563eb'} lineWidth={2.5} dashed dashSize={0.4} gapSize={0.2} depthTest={false} renderOrder={997} />
+      <Line points={[[b.cx, 0.05, Z1], [b.cx, 0.05, rotZ]]} color="#f59e0b" lineWidth={2} depthTest={false} renderOrder={997} />
+      <mesh position={[b.cx, 0.08, rotZ]} material={handleEdge} renderOrder={998} userData={{ handle: 'grotate' }} onPointerDown={start('grotate')} {...cursor('grab')}>
+        <sphereGeometry args={[r * 0.9, 16, 12]} />
+      </mesh>
+      {[[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]].map(([x, z], i) => (
+        <group key={i} position={[x, 0.08, z]}>
+          <mesh material={handleEdge} renderOrder={998} userData={{ handle: 'gscale' }} onPointerDown={start('gscale')} {...cursor('nwse-resize')}>
+            <boxGeometry args={[r * 1.35, 0.06, r * 1.35]} />
+          </mesh>
+          <mesh material={handleMat} renderOrder={999} position-y={0.02} raycast={noRaycast}>
+            <boxGeometry args={[r, 0.07, r]} />
+          </mesh>
+        </group>
+      ))}
+      <Html position={[b.cx, 0.05, Z0 - 0.4]} center zIndexRange={[30, 0]} className="item-label group-label" style={{ pointerEvents: 'none' }}>
+        <b>{isGroup ? '🔗 Kumpulan' : '☑ Dipilih'} · {group.length} barang</b>
+        <span>
+          {b.w.toFixed(1)} × {b.d.toFixed(1)} m · seret untuk alih
+        </span>
+      </Html>
+    </group>
+  )
+}
+
 function Items() {
   const items = useStore((s) => s.plan.items)
   const selectedId = useStore((s) => s.selectedId)
+  const selectedIds = useStore((s) => s.selectedIds)
   const ref = useRef()
   useEffect(() => {
     sceneApi.items = ref.current
@@ -528,7 +699,7 @@ function Items() {
   return (
     <group ref={ref}>
       {items.map((it) => (
-        <Item key={it.id} item={it} selected={it.id === selectedId} />
+        <Item key={it.id} item={it} selected={it.id === selectedId} picked={selectedIds.length > 1 && selectedIds.includes(it.id)} />
       ))}
     </group>
   )
@@ -608,11 +779,76 @@ function Lights() {
   )
 }
 
+/** Adakah titik skrin mengena mana-mana barang (atau pemegang)? */
+function hitsItem(clientX, clientY) {
+  const { camera, gl, items } = sceneApi
+  if (!camera || !gl || !items) return false
+  const r = gl.domElement.getBoundingClientRect()
+  raycaster.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera)
+  return raycaster.intersectObject(items, true).some((h) => h.object.visible)
+}
+
+/** Kotak pilih: Shift + seret di kawasan kosong untuk memilih banyak barang sekali gus. */
+function useMarquee(wrap) {
+  const [rect, setRect] = useState(null)
+  const onPointerDownCapture = (e) => {
+    if (e.button !== 0 || !(e.shiftKey || (useStore.getState().multiMode && e.pointerType === 'mouse'))) return
+    if (e.target.tagName !== 'CANVAS' || hitsItem(e.clientX, e.clientY)) return
+    e.stopPropagation()
+    e.preventDefault()
+    const box = wrap.current.getBoundingClientRect()
+    const x0 = e.clientX - box.left
+    const y0 = e.clientY - box.top
+    let cur = { x0, y0, x1: x0, y1: y0 }
+    setRect(cur)
+    const move = (ev) => {
+      cur = { x0, y0, x1: ev.clientX - box.left, y1: ev.clientY - box.top }
+      setRect(cur)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      setRect(null)
+      const L = Math.min(cur.x0, cur.x1), R = Math.max(cur.x0, cur.x1), T = Math.min(cur.y0, cur.y1), B = Math.max(cur.y0, cur.y1)
+      if (R - L < 5 && B - T < 5) return
+      const { camera, gl } = sceneApi
+      const cr = gl.domElement.getBoundingClientRect()
+      const v = new THREE.Vector3()
+      const ids = useStore
+        .getState()
+        .plan.items.filter((it) => {
+          v.set(it.x, 0, it.z).project(camera)
+          const sx = cr.left - box.left + ((v.x + 1) / 2) * cr.width
+          const sy = cr.top - box.top + ((1 - v.y) / 2) * cr.height
+          return sx >= L && sx <= R && sy >= T && sy <= B
+        })
+        .map((it) => it.id)
+      useStore.getState().selectMany(ids, { add: true })
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  const el = rect ? (
+    <div
+      className="marquee"
+      style={{ left: Math.min(rect.x0, rect.x1), top: Math.min(rect.y0, rect.y1), width: Math.abs(rect.x1 - rect.x0), height: Math.abs(rect.y1 - rect.y0) }}
+    />
+  ) : null
+  return { onPointerDownCapture, el }
+}
+
 export default function Scene() {
   const view = useStore((s) => s.view)
   const recording = useVideo((s) => s.phase === 'recording')
   const shotCount = useStore((s) => s.plan.shots.length)
+  const multiMode = useStore((s) => s.multiMode)
+  const nSel = useStore((s) => s.selectedIds.length)
+  const selIsGroup = useStore((s) => {
+    const g = s.plan.items.filter((i) => s.selectedIds.includes(i.id))
+    return g.length > 1 && !!g[0].group && g.every((i) => i.group === g[0].group)
+  })
   const wrap = useRef()
+  const marquee = useMarquee(wrap)
 
   const onDragOver = (e) => {
     if (e.dataTransfer.types.includes('application/x-tawai-type')) {
@@ -633,12 +869,13 @@ export default function Scene() {
   }
 
   return (
-    <div className="scene" ref={wrap} onDragOver={onDragOver} onDrop={onDrop} onContextMenu={(e) => e.preventDefault()}>
+    <div className="scene" ref={wrap} onDragOver={onDragOver} onDrop={onDrop} onContextMenu={(e) => e.preventDefault()} onPointerDownCapture={marquee.onPointerDownCapture}>
+      {marquee.el}
       <Canvas
         shadows
         dpr={MOBILE ? [1, 1.5] : [1, 2]}
         gl={{ preserveDrawingBuffer: true, antialias: true }}
-        onPointerMissed={(e) => e.button === 0 && useStore.getState().select(null)}
+        onPointerMissed={(e) => e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey && !useStore.getState().multiMode && useStore.getState().select(null)}
       >
         <Bridge />
         <CameraRig />
@@ -646,10 +883,40 @@ export default function Scene() {
         {view === '3d' ? <Sky sunPosition={[80, 60, 50]} turbidity={4} rayleigh={0.8} mieCoefficient={0.004} /> : <color attach="background" args={['#dfe7e2']} />}
         <Ground />
         <Items />
+        <GroupSelection />
         <VideoDirector />
       </Canvas>
+      {!recording && (multiMode || nSel > 1) && (
+        <div className="multi-chip">
+          <span>{selIsGroup ? `🔗 Kumpulan · ${nSel}` : nSel > 1 ? `${nSel} dipilih` : 'Ketik barang untuk pilih'}</span>
+          {nSel > 1 &&
+            (selIsGroup ? (
+              <button onClick={() => useStore.getState().ungroupSelection()}>✂ Leraikan</button>
+            ) : (
+              <button className="primary" onClick={() => useStore.getState().groupSelection() && useStore.getState().notify(`🔗 ${nSel} barang dikumpulkan.`)}>
+                🔗 Kumpul
+              </button>
+            ))}
+          <button
+            onClick={() => {
+              const st = useStore.getState()
+              st.setMultiMode(false)
+              if (!multiMode) st.select(null)
+            }}
+          >
+            {multiMode ? 'Selesai' : '✕'}
+          </button>
+        </div>
+      )}
       {!recording && (
         <div className="stage-fabs">
+          <button
+            className={'stage-fab' + (multiMode ? ' on' : '')}
+            onClick={() => useStore.getState().setMultiMode(!multiMode)}
+            title="Pilih banyak barang: ketik satu demi satu (atau Shift + klik / Shift + seret kotak)"
+          >
+            ☑ Pilih banyak
+          </button>
           {view === '3d' && (
             <button className="stage-fab" onClick={addShotFromView} title="Simpan sudut kamera ini sebagai babak video">
               ＋ Babak{shotCount ? ` (${shotCount})` : ''}

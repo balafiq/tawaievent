@@ -351,3 +351,22 @@ canvas.recording { object-fit: contain; background: #111; }
 .scale-val b { font-size: 17px; }
 .scale-val small { font-size: 11px; color: var(--muted); }
 .scale-seg button { flex: 1; padding: 5px 0; font-size: 12px; min-width: 0; }
+/* ---------- pilihan berbilang / kumpulan ---------- */
+.marquee { position: absolute; z-index: 15; border: 2px dashed #2563eb; background: rgba(37,99,235,.12); pointer-events: none; border-radius: 3px; }
+.group-label b { white-space: nowrap; }
+.multi-list { display: flex; flex-direction: column; gap: 4px; max-height: 210px; overflow-y: auto; margin: 6px 0 4px; }
+.multi-list button { display: flex; justify-content: space-between; gap: 8px; text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 9px; cursor: pointer; font-size: 13px; }
+.multi-list button:hover { background: #f0f5f4; }
+.multi-list small { color: var(--muted); }
+.multi-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.multi-actions .wide { grid-column: span 2; }
+.btn.group-btn { background: #7c3aed; border-color: #7c3aed; color: #fff; font-weight: 600; }
+.btn.group-btn:hover:not(:disabled) { background: #6d28d9; }
+.multi-chip { white-space: nowrap; position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 12; display: flex; gap: 8px; align-items: center; background: #1e293b; color: #fff; padding: 6px 8px 6px 14px; border-radius: 999px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+.multi-chip button { border: none; border-radius: 999px; padding: 5px 12px; cursor: pointer; font-weight: 600; background: #fff; color: #1e293b; }
+.multi-chip button.primary { background: #7c3aed; color: #fff; }
+.multi-ico { display: flex; align-items: center; justify-content: center; font-size: 26px; }
+.stage-fab.on { background: #2563eb; color: #fff; }
+@media (max-width: 760px) {
+  .multi-chip { top: 54px; font-size: 12px; max-width: calc(100% - 20px); }
+}

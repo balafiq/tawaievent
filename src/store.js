@@ -51,7 +51,8 @@ export function normalizePlan(p) {
       sz: Number(it.sz) || 1,
       color: typeof it.color === 'string' ? it.color : null,
       label: typeof it.label === 'string' ? it.label : '',
-      scallop: normalizeScallop(it.scallop)
+      scallop: normalizeScallop(it.scallop),
+      ...(typeof it.group === 'string' && it.group ? { group: it.group } : {})
     }))
   return { name: typeof p.name === 'string' ? p.name : base.name, venue, items, underlay: normalizeUnderlay(p.underlay), shots: normalizeShots(p.shots) }
 }
@@ -115,9 +116,41 @@ export function normalizeUnderlay(u) {
 
 const snapshot = (s) => s.plan
 
-export const useStore = create((set, get) => ({
+/**
+ * Pilihan: selectedIds = semua barang dipilih; selectedId = barang tunggal (hanya bila tepat satu dipilih).
+ * Setiap kemas kini yang menetapkan selectedId sahaja turut menyelaraskan selectedIds, dan barang yang
+ * sudah tiada dibuang daripada pilihan.
+ */
+function syncSelection(next, prev) {
+  const v = { ...next }
+  if ('selectedId' in v && !('selectedIds' in v)) v.selectedIds = v.selectedId ? [v.selectedId] : []
+  if ('selectedIds' in v && !('selectedId' in v)) v.selectedId = v.selectedIds.length === 1 ? v.selectedIds[0] : null
+  if (v.plan) {
+    const ids = v.selectedIds ?? prev.selectedIds
+    const alive = new Set(v.plan.items.map((i) => i.id))
+    const kept = ids.filter((id) => alive.has(id))
+    if (kept.length !== ids.length) {
+      v.selectedIds = kept
+      v.selectedId = kept.length === 1 ? kept[0] : null
+    }
+  }
+  return v
+}
+
+/** Ahli kumpulan bagi barang (atau barang itu sahaja jika tiada kumpulan). */
+export function groupMembers(items, id) {
+  const it = items.find((i) => i.id === id)
+  if (!it) return []
+  return it.group ? items.filter((i) => i.group === it.group).map((i) => i.id) : [id]
+}
+
+export const useStore = create((rawSet, get) => {
+  const set = (p, replace) => rawSet((s) => syncSelection(typeof p === 'function' ? p(s) : p, s), replace)
+  return {
   plan: normalizePlan(loadJSON(AUTOSAVE_KEY, null)),
   selectedId: null,
+  selectedIds: [],
+  multiMode: false,
   view: '3d', // '3d' | '2d'
   showRoofs: true,
   showLabels: true,
@@ -237,9 +270,63 @@ export const useStore = create((set, get) => ({
     set((s) => ({ plan: { ...s.plan, items: [] }, selectedId: null }))
   },
 
+  /** Kemas kini banyak barang tanpa langkah sejarah berasingan (untuk seret kumpulan). */
+  updateMany(update, { record = true } = {}) {
+    if (record) get().record()
+    set((s) => ({ plan: { ...s.plan, items: s.plan.items.map((it) => (update[it.id] ? { ...it, ...update[it.id] } : it)) } }))
+  },
+  removeMany(ids) {
+    if (!ids?.length) return
+    get().record()
+    const rm = new Set(ids)
+    set((s) => ({ plan: { ...s.plan, items: s.plan.items.filter((it) => !rm.has(it.id)) }, selectedIds: [] }))
+  },
+  /** Salin barang dipilih (kumpulan disalin sebagai kumpulan baharu) dan pilih salinannya. */
+  duplicateMany(ids, offset = 1) {
+    const src = get().plan.items.filter((i) => ids.includes(i.id))
+    if (!src.length) return
+    get().record()
+    const gmap = {}
+    const copies = src.map((it) => ({ ...it, id: uid(), x: it.x + offset, z: it.z + offset, ...(it.group ? { group: (gmap[it.group] ||= 'g' + uid()) } : {}) }))
+    set((s) => ({ plan: { ...s.plan, items: [...s.plan.items, ...copies] }, selectedIds: copies.map((c) => c.id) }))
+  },
+  /** Jadikan barang dipilih satu kumpulan kekal (klik mana-mana ahli = pilih semua). */
+  groupSelection() {
+    const ids = get().selectedIds
+    if (ids.length < 2) return null
+    get().record()
+    const g = 'g' + uid()
+    const set1 = new Set(ids)
+    set((s) => ({ plan: { ...s.plan, items: s.plan.items.map((it) => (set1.has(it.id) ? { ...it, group: g } : it)) } }))
+    return g
+  },
+  ungroupSelection() {
+    const ids = new Set(get().selectedIds)
+    if (!get().plan.items.some((i) => ids.has(i.id) && i.group)) return
+    get().record()
+    set((s) => ({ plan: { ...s.plan, items: s.plan.items.map((it) => (ids.has(it.id) && it.group ? (({ group, ...rest }) => rest)(it) : it)) } }))
+  },
+
   // ---------- UI ----------
-  select(id) {
-    set({ selectedId: id })
+  /** Pilih barang. add = tambah/buang daripada pilihan (Shift/Ctrl); single = abaikan kumpulan (Alt). */
+  select(id, { add = false, single = false } = {}) {
+    if (!id) return set({ selectedIds: [] })
+    const items = get().plan.items
+    const members = single ? [id] : groupMembers(items, id)
+    if (!add) return set({ selectedIds: members })
+    const cur = get().selectedIds
+    const allIn = members.every((m) => cur.includes(m))
+    set({ selectedIds: allIn ? cur.filter((x) => !members.includes(x)) : [...cur, ...members.filter((m) => !cur.includes(m))] })
+  },
+  /** Pilih senarai barang (kotak pilih / "pilih semua"); kumpulan dikembangkan. */
+  selectMany(ids, { add = false } = {}) {
+    const items = get().plan.items
+    const out = new Set(add ? get().selectedIds : [])
+    for (const id of ids) for (const m of groupMembers(items, id)) out.add(m)
+    set({ selectedIds: [...out] })
+  },
+  setMultiMode(on) {
+    set({ multiMode: on })
   },
   setView(view) {
     set({ view })
@@ -285,7 +372,8 @@ export const useStore = create((set, get) => ({
   setLibrary(library, libraryState = 'ready') {
     set({ library, libraryState })
   }
-}))
+}
+})
 
 // Simpan automatik ke localStorage
 let saveTimer

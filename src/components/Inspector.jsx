@@ -1,6 +1,7 @@
 // Panel kanan: sifat barang dipilih, tetapan tapak, senarai barang & anggaran kos.
 import { useEffect, useMemo, useState } from 'react'
 import { useStore, GROUNDS } from '../store.js'
+import { itemsBox } from './Scene.jsx'
 import { getCatalogEntry, usePrototype, defaultTint } from '../catalog/index.js'
 import { SCALLOP_COLORS } from '../catalog/parts.js'
 import { politentBays, politentType, POLITENT_MAX_BAYS, SET_MEJA_SEATS, setMejaSeats, setMejaType } from '../catalog/builtins.js'
@@ -471,20 +472,155 @@ function ScaleBar({ item }) {
   )
 }
 
+/** Panel bila beberapa barang dipilih: kumpulkan/leraikan, alih, putar, besar/kecil, warna, salin, padam. */
+function MultiPanel({ ids }) {
+  const items = useStore((s) => s.plan.items)
+  const group = items.filter((i) => ids.includes(i.id))
+  const st = useStore.getState()
+  const gid = group[0]?.group
+  const isGroup = !!gid && group.every((i) => i.group === gid)
+  const anyGroup = group.some((i) => i.group)
+  const b = itemsBox(group)
+  const transform = (fn) => {
+    const update = {}
+    for (const it of group) update[it.id] = fn(it)
+    st.updateMany(update)
+  }
+  const rotate = (deg) => {
+    const a = (deg * Math.PI) / 180
+    const cos = Math.cos(a)
+    const sin = Math.sin(a)
+    transform((it) => {
+      const ux = it.x - b.cx
+      const uz = it.z - b.cz
+      return { x: +(b.cx + ux * cos + uz * sin).toFixed(3), z: +(b.cz - ux * sin + uz * cos).toFixed(3), rot: +((((it.rot + deg) % 360) + 360) % 360).toFixed(1) }
+    })
+  }
+  const scale = (k) => {
+    for (const it of group) for (const v of [it.sx, it.sy, it.sz]) k = Math.min(10 / v, Math.max(0.1 / v, k))
+    transform((it) => ({ x: +(b.cx + (it.x - b.cx) * k).toFixed(3), z: +(b.cz + (it.z - b.cz) * k).toFixed(3), sx: +(it.sx * k).toFixed(4), sy: +(it.sy * k).toFixed(4), sz: +(it.sz * k).toFixed(4) }))
+  }
+  const move = (dx, dz) => transform((it) => ({ x: +(it.x + dx).toFixed(3), z: +(it.z + dz).toFixed(3) }))
+  const counts = {}
+  for (const it of group) counts[it.type] = (counts[it.type] || 0) + 1
+  return (
+    <div className="props">
+      <div className="props-head">
+        <div className="thumb-ph multi-ico">{isGroup ? '🔗' : '☑'}</div>
+        <div>
+          <b>{isGroup ? 'Kumpulan' : 'Pilihan'} · {group.length} barang</b>
+          <small>
+            {b.w.toFixed(1)} × {b.d.toFixed(1)} m · {Object.entries(counts).map(([t, n]) => `${n} ${getCatalogEntry(t)?.name.split(/\s+(?:\d|\+|\()/)[0] || t}`).join(', ')}
+          </small>
+        </div>
+      </div>
+      {isGroup ? (
+        <button className="btn block" onClick={() => st.ungroupSelection()}>
+          ✂ Leraikan kumpulan
+        </button>
+      ) : (
+        <button className="btn block group-btn" onClick={() => st.groupSelection()}>
+          🔗 Kumpulkan {group.length} barang ini (Ctrl+G)
+        </button>
+      )}
+      <small className="muted">
+        {isGroup
+          ? 'Klik mana-mana ahli untuk pilih seluruh kumpulan. Alt + klik untuk pilih satu barang sahaja.'
+          : 'Kumpulkan supaya lain kali satu klik memilih semuanya.'}
+        {!isGroup && anyGroup ? ' Ada barang yang sudah dalam kumpulan lain.' : ''}
+      </small>
+
+      <h4>Alih bersama</h4>
+      <div className="multi-actions">
+        <button className="btn" onClick={() => move(-1, 0)}>← 1 m</button>
+        <button className="btn" onClick={() => move(1, 0)}>1 m →</button>
+        <button className="btn" onClick={() => move(0, -1)}>↑ belakang 1 m</button>
+        <button className="btn" onClick={() => move(0, 1)}>↓ depan 1 m</button>
+      </div>
+      <small className="muted">Atau seret mana-mana barang yang dipilih — semuanya ikut bergerak.</small>
+
+      <h4>Putar bersama</h4>
+      <div className="multi-actions">
+        <button className="btn" onClick={() => rotate(-90)}>⟲ 90°</button>
+        <button className="btn" onClick={() => rotate(90)}>⟳ 90°</button>
+        <button className="btn" onClick={() => rotate(-15)}>⟲ 15°</button>
+        <button className="btn" onClick={() => rotate(15)}>⟳ 15°</button>
+      </div>
+
+      <h4>Besar / kecil bersama</h4>
+      <div className="scale-row">
+        <button type="button" className="btn scale-btn" title="Kecilkan 10%" onClick={() => scale(1 / 1.1)}>
+          −
+        </button>
+        <div className="scale-val">
+          <b>{b.w.toFixed(1)} × {b.d.toFixed(1)} m</b>
+          <small>jarak & saiz semua barang ikut berubah</small>
+        </div>
+        <button type="button" className="btn scale-btn" title="Besarkan 10%" onClick={() => scale(1.1)}>
+          +
+        </button>
+      </div>
+      <div className="seg scale-seg">
+        {[50, 75, 125, 150, 200].map((p) => (
+          <button key={p} type="button" onClick={() => scale(p / 100)}>
+            ×{p / 100}
+          </button>
+        ))}
+      </div>
+      <small className="muted">Atau seret segi empat oren di bucu kotak kumpulan; bulatan oren di hadapan untuk putar.</small>
+
+      <h4>Warna semua</h4>
+      <div className="color-row">
+        {['#ffffff', '#f5e6c8', '#c62828', '#7b1e3a', '#1e3a8a', '#0f766e', '#d4a62a', '#111827'].map((c) => (
+          <button key={c} className="swatch" style={{ background: c }} title={c} onClick={() => transform(() => ({ color: c }))} />
+        ))}
+        <button className="link" onClick={() => transform(() => ({ color: null }))}>
+          asal
+        </button>
+      </div>
+
+      <h4>Barang dalam {isGroup ? 'kumpulan' : 'pilihan'}</h4>
+      <div className="multi-list">
+        {group.map((it) => (
+          <button key={it.id} onClick={() => st.select(it.id, { single: true })} title="Pilih barang ini sahaja">
+            <span>{it.label?.trim() || getCatalogEntry(it.type)?.name || it.type}</span>
+            <small>{it.label?.trim() ? getCatalogEntry(it.type)?.name.split(/\s+(?:\d|\+|\()/)[0] : ''}</small>
+          </button>
+        ))}
+      </div>
+
+      <div className="row2 actions">
+        <button className="btn" onClick={() => st.duplicateMany(group.map((i) => i.id))}>
+          ⧉ Salin semua
+        </button>
+        <button className="btn danger" onClick={() => st.removeMany(group.map((i) => i.id))}>
+          🗑 Padam semua
+        </button>
+      </div>
+      <button className="link" onClick={() => st.select(null)}>
+        Batal pilih (Esc)
+      </button>
+    </div>
+  )
+}
+
 export default function Inspector() {
   const selected = useStore((s) => s.plan.items.find((i) => i.id === s.selectedId))
+  const multi = useStore((s) => s.selectedIds)
   const [tab, setTab] = useState('props')
   return (
     <aside className="inspector">
       <div className="tabs">
         <button className={tab === 'props' ? 'on' : ''} onClick={() => setTab('props')}>
-          {selected ? 'Barang dipilih' : 'Tapak'}
+          {multi.length > 1 ? `${multi.length} dipilih` : selected ? 'Barang dipilih' : 'Tapak'}
         </button>
         <button className={tab === 'list' ? 'on' : ''} onClick={() => setTab('list')}>
           Senarai & Kos
         </button>
       </div>
-      <div className="inspector-body">{tab === 'list' ? <Summary /> : selected ? <ItemProps key={selected.id} item={selected} /> : <VenuePanel />}</div>
+      <div className="inspector-body">
+        {tab === 'list' ? <Summary /> : multi.length > 1 ? <MultiPanel ids={multi} /> : selected ? <ItemProps key={selected.id} item={selected} /> : <VenuePanel />}
+      </div>
     </aside>
   )
 }
